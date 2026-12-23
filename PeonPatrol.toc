@@ -13,5 +13,8 @@
 ## AddonCompartmentFunc: PeonPatrol_Toggle
 
 Locale.lua
+Track.lua
+Score.lua
 Core.lua
+Test.lua
 UI.lua
