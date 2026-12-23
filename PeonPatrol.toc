@@ -1,0 +1,16 @@
+## Interface: 16001
+## Title: Peon Patrol
+## Notes: Shows who was AFK in your battleground and lets you report them.
+## Notes-deDE: Zeigt, wer in deinem Schlachtfeld AFK war, und hilft beim Melden.
+## Author: sjeutes93
+## Version: @project-version@
+## Category: PvP
+## X-License: MIT
+## X-Website: https://github.com/sjeutes93/PeonPatrol
+## IconTexture: Interface\AddOns\PeonPatrol\Media\Icon
+## SavedVariables: PeonPatrolDB
+## AddonCompartmentFunc: PeonPatrol_Toggle
+
+Locale.lua
+Core.lua
+UI.lua

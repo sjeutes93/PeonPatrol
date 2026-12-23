@@ -1,0 +1,11 @@
+name: Checks
+on: [push, pull_request]
+jobs:
+  lua:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y lua5.1
+      - run: luac5.1 -p Locale.lua Core.lua UI.lua
+      - run: lua5.1 Tests/smoke.lua enUS
+      - run: lua5.1 Tests/smoke.lua deDE

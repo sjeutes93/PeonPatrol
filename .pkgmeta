@@ -1,0 +1,13 @@
+package-as: PeonPatrol
+
+manual-changelog:
+  filename: CHANGELOG.md
+  markup-type: markdown
+
+ignore:
+  - README.md
+  - CHANGELOG.md
+  - .github
+  - .gitignore
+  - Art
+  - Tests
