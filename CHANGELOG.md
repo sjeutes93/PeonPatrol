@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.1.0
+
+Suspects now show up while the match is still running.
+
+- Fixed: the live view had nothing to go by, because the game hides player positions from addons in battlegrounds. The detection no longer relies on them
+- Live view shows the real damage, healing and kills of your team
+- Live team map: the selected player is the big orange dot, so you can see whether they hold a base or sit in the starting area
+- New live verdict "Take a look" for players nobody has seen doing anything for a while
+- A private chat line when somebody on your team looks AFK (can be turned off)
+- Defenders are recognised by fights, casts and being alert near you
+- The movement path from 2.0 is gone, it could not work in battlegrounds
+- Saved matches from 2.0 are cleared once
+
 ## 2.0.0
 
 Peon Patrol can now tell a defender from somebody who is asleep.

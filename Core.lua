@@ -44,7 +44,7 @@ function ns.ReadScoreboard()
 				deaths = num(info.deaths),
 				objectives = 0,
 				stats = {},
-				track = tracked and ns.Summarize(tracked, tracker.startX ~= nil) or nil,
+				track = tracked and ns.Summarize(tracked) or nil,
 				isPlayer = ownGUID ~= nil and info.guid == ownGUID,
 			}
 			-- bases, flags, towers, graveyards: depends on the battleground
@@ -70,31 +70,57 @@ function ns.ReadScoreboard()
 		duration = readable(duration) and num(duration) or 0,
 		won = readable(winner) and winner == ownFaction or false,
 		ticks = tracker.ticks, players = players,
-		mapID = tracker.mapID, pois = tracker.pois,
-		startX = tracker.startX, startY = tracker.startY,
 	}
 	ns.Evaluate(match)
 	return match
 end
 
--- What is known so far, without the scoreboard
+-- What is known so far. Damage, healing and kills are secret until the match
+-- is over: they can be shown, but not compared, sorted or scored.
 function ns.LiveMatch()
-	local tracker, players = ns.tracker, {}
+	local tracker, players, scores = ns.tracker, {}, {}
+	if RequestBattlefieldScoreData then RequestBattlefieldScoreData() end
+	for i = 1, 80 do
+		local info = C_PvP.GetScoreInfo(i)
+		if not info then break end
+		if readable(info.name) and info.name then scores[info.name] = info end
+	end
+	local ownGUID = UnitGUID("player")
 	for guid, p in pairs(tracker.players) do
+		local name = p.name or "?"
 		players[#players + 1] = {
-			guid = guid, name = p.name or "?", class = p.class, ally = true,
-			isPlayer = guid == UnitGUID("player"),
-			damage = 0, healing = 0, output = 0, kbs = 0, hks = 0, deaths = 0, objectives = 0,
-			stats = {}, track = ns.Summarize(p, tracker.startX ~= nil),
+			guid = guid, name = name, class = p.class, ally = true, unit = p.unit,
+			isPlayer = readable(ownGUID) and guid == ownGUID,
+			damage = 0, healing = 0, output = 0, kbs = 0, hks = 0, deaths = p.deaths, objectives = 0,
+			stats = {}, track = ns.Summarize(p), shown = scores[name],
 		}
 	end
 	local match = {
 		live = true, map = GetInstanceInfo() or L["Battleground"], time = L["Live"],
 		duration = tracker.ticks * CFG.sampleInterval, ticks = tracker.ticks, players = players,
-		mapID = tracker.mapID, pois = tracker.pois, startX = tracker.startX, startY = tracker.startY,
 	}
 	ns.Evaluate(match)
 	return match
+end
+
+-- Tells only the player, and only once per suspect
+local function warn(match)
+	local warned = ns.tracker.warned
+	for _, p in ipairs(match.players) do
+		if ns.IsSuspect(p) and not warned[p.guid] then
+			warned[p.guid] = true
+			ns.Print(L["%s looks AFK. %s"]:format(p.name, ns.Explain(p, true)))
+		end
+	end
+end
+
+function ns.OnSample()
+	-- every 15 seconds is plenty, unless the live view is open
+	local open = ns.IsLiveShown()
+	if not open and ns.tracker.ticks % 5 ~= 0 then return end
+	local match = ns.LiveMatch()
+	if PeonPatrolDB.warn then warn(match) end
+	if open then ns.UpdateLive(match) end
 end
 
 function ns.CountSuspects(match)
@@ -201,7 +227,7 @@ local function loadSettings()
 	PeonPatrolDB = PeonPatrolDB or {}
 	local db = PeonPatrolDB
 	local defaults = {
-		autoShow = true, onlySuspects = false, minimap = true, minimapAngle = 215,
+		autoShow = true, warn = true, onlySuspects = false, minimap = true, minimapAngle = 215,
 		threshold = CFG.threshold, scale = 1,
 	}
 	for key, value in pairs(defaults) do
@@ -209,6 +235,9 @@ local function loadSettings()
 	end
 	db.history, db.known, db.trusted = db.history or {}, db.known or {}, db.trusted or {}
 	db.last, db.showAll, db.showEnemies = nil, nil, nil -- from version 1
+	if db.format ~= 2 then -- matches saved by 2.0 were tracked differently
+		db.history, db.format = {}, 2
+	end
 end
 
 local function stopTracking()
@@ -280,6 +309,15 @@ SlashCmdList.PEONPATROL = function(msg)
 	elseif (cmd == "threshold" or cmd == "schwelle") and tonumber(arg) then
 		ns.SetThreshold(tonumber(arg))
 		ns.Print(L["Suspicious from %d points."]:format(db.threshold))
+	elseif cmd == "debug" then
+		local t, d = ns.tracker, ns.tracker.debug
+		local n = 0
+		for _ in pairs(t.players) do n = n + 1 end
+		ns.Print(("v2.1, ticks %d, players %d, samples %d, hidden units %d"):format(t.ticks, n, d.samples, d.hidden))
+		ns.Print(("nearby %d, speed %d, speed hidden %d, casts %d, casts hidden %d"):format(d.visible, d.speed, d.speedHidden, d.cast, d.castHidden))
+		for _, p in pairs(t.players) do
+			if p.inactive > 0 or p.afk > 0 then ns.Print(("%s: inactive %d, afk %d"):format(p.name or "?", p.inactive, p.afk)) end
+		end
 	elseif cmd == "reset" then
 		db.pos, db.scale = nil, 1
 		ns.ResetPosition()

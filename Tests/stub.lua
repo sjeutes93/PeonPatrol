@@ -53,7 +53,7 @@ function Region:CreateFontString(_, layer) local r = new("text", self) r.layer =
 function Region:CreateMaskTexture() return new("mask", self) end
 for _, name in ipairs({ "SetShadowOffset", "SetShadowColor", "SetVertexColor", "SetEnabled", "EnableMouse", "EnableMouseWheel", "SetFrameStrata",
 	"SetToplevel", "SetClampedToScreen", "SetMovable", "RegisterForDrag", "StartMoving", "StopMovingOrSizing", "SetScale", "SetClipsChildren",
-	"SetHighlightTexture", "AddMaskTexture", "SetOwner", "AddLine", "AddDoubleLine" }) do
+	"ClearUnits", "FinalizeUnits", "SetUiMapID", "AddUnit", "SetHighlightTexture", "AddMaskTexture", "SetOwner", "AddLine", "AddDoubleLine" }) do
 	Region[name] = function() end
 end
 
@@ -69,6 +69,8 @@ RAID_CLASS_COLORS = { WARRIOR = rgb(.78, .61, .43), PRIEST = rgb(1, 1, 1), MAGE 
 	DRUID = rgb(1, .49, .04), PALADIN = rgb(.96, .55, .73), SHAMAN = rgb(0, .44, .87), WARLOCK = rgb(.53, .53, .93) }
 function GetClassAtlas(c) return "classicon-" .. c:lower() end
 function GetLocale() return arg[1] or "enUS" end
+function AbbreviateNumbers(n) return n end
+function UnitExists() return true end
 function GetCursorPosition() return 0, 0 end
 C_Timer = { After = function(_, f) M.timers[#M.timers + 1] = f end, NewTicker = function() return { Cancel = function() end } end }
 Enum = { PvPMatchState = { Waiting = 1, StartUp = 2, Engaged = 3, Complete = 5 }, ReportType = { PvPScoreboard = 14 }, SendReportResult = { Success = 0 } }
@@ -76,7 +78,7 @@ MenuUtil = { CreateContextMenu = function(owner, generator)
 	M.menu = {}
 	generator(owner, { CreateTitle = function() end, CreateButton = function(_, label, f) table.insert(M.menu, { label, f }) end })
 end }
-C_Map = { GetMapArtLayers = function() return { { layerWidth = 1002, layerHeight = 668, tileWidth = 256, tileHeight = 256 } } end,
+C_Map = { GetBestMapForUnit = function() return 1 end, GetMapArtLayers = function() return { { layerWidth = 1002, layerHeight = 668, tileWidth = 256, tileHeight = 256 } } end,
 	GetMapArtLayerTextures = function() return { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 } end }
 
 function M.load(ns)

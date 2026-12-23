@@ -14,63 +14,58 @@ function ns.Clock(seconds)
 	return ("%d:%02d"):format(math.floor(seconds / 60), seconds % 60)
 end
 
--- Standing still is fine as long as there are signs of life in between
-local function isAttentive(t)
-	return t.longestGap < 120 and t.unmoved > 0 and t.twitches / t.unmoved >= 0.05
-end
-
-local function scoreMovement(p, t, add)
-	local c, alive = t.count, t.alive
-	local idle = (c.S + c.I) / alive
-	local guarding = c.G / alive
-	local attentive = isAttentive(t)
-	p.idlePct = math.floor(idle * 100 + 0.5)
-
-	if t.inactive > 0 then
-		add(t.inactive / alive > 0.1 and 40 or 15, L["The game marked them as inactive"])
-	end
-	if t.afk / alive > 0.1 then add(30, L["Was flagged <AFK>"]) end
-
-	if t.longestGap >= 600 then
-		add(55, L["No sign of life for %s"]:format(ns.Clock(t.longestGap)))
-	elseif t.longestGap >= 300 then
-		add(35, L["No sign of life for %s"]:format(ns.Clock(t.longestGap)))
-	elseif t.longestGap >= 180 then
-		add(20, L["No sign of life for %s"]:format(ns.Clock(t.longestGap)))
-	elseif t.longestGap >= 120 then
-		add(10, L["No sign of life for %s"]:format(ns.Clock(t.longestGap)))
-	end
-	if t.noReaction >= 15 then
-		add(15, L["Attacked for %s without reacting"]:format(ns.Clock(t.noReaction)))
-	end
-
-	if t.maxDist and t.maxDist < CFG.baseYards then
-		add(attentive and 10 or 25, L["Never left the starting area"])
-	end
-	if idle > 0.8 then
-		add(25, L["Idle %d%% of the time"]:format(p.idlePct))
-	elseif idle > 0.6 then
-		add(12, L["Idle %d%% of the time"]:format(p.idlePct))
-	end
-
-	if guarding >= 0.2 and t.guardName then
-		local held = ns.Clock(t.guardSeconds)
-		if t.longestGuardGap < 120 then
-			p.defender = true
-			add(-35, L["Guarded %s for %s and stayed alert"]:format(t.guardName, held))
-		else
-			add(0, L["Stood at %s for %s, but without any reaction"]:format(t.guardName, held))
+local function scoreScoreboard(p, medOutput, medKills, add)
+	if medOutput > 0 then
+		local share = p.output / medOutput
+		if p.output == 0 then
+			add(50, L["No damage and no healing"])
+		elseif share < 0.10 then
+			add(40, L["Under 10% of the usual output"])
+		elseif share < 0.25 then
+			add(20, L["Under 25% of the usual output"])
 		end
-	elseif attentive and idle > 0.5 then
-		p.defender = true
-		add(-30, L["Stood still, but kept shifting or casting"])
+		p.lowOutput = share < 0.25
 	end
-
-	if (c.M + c.F) / alive > 0.5 then add(-20, L["Moved around a lot"]) end
-	if c.F / alive > 0.15 then add(-15, L["Fought regularly"]) end
+	if medKills > 0 then
+		if p.hks == 0 then
+			add(15, L["No honorable kills"])
+		elseif p.hks / medKills < 0.15 then
+			add(10, L["Hardly any honorable kills"])
+		end
+	end
+	if p.objectives > 0 then add(-40, L["Played objectives (bases, flags and so on)"]) end
 end
 
--- match: players, duration, ticks, live (no scoreboard yet)
+local function scoreTracking(p, t, live, add)
+	local c, seconds = t.count, t.inactive * CFG.sampleInterval
+	-- live there is nothing else to go by, so the strong signs weigh more
+	if t.inactive > 0 then
+		local strong = t.inactive / t.alive > 0.1 or seconds >= 30
+		add(live and (strong and 85 or 65) or strong and 40 or 20, L["Marked inactive by the game for %s"]:format(ns.Clock(seconds)))
+	end
+	if t.afk / t.alive > 0.1 then add(live and 65 or 30, L["Was flagged <AFK>"]) end
+
+	-- a quiet base looks like this too, so on its own it is never enough
+	local idle = t.longestIdle
+	if idle >= 60 then
+		local points = idle >= 300 and 30 or idle >= 180 and 20 or 10
+		add(live and points + 20 or points, L["Stood still in plain sight for %s"]:format(ns.Clock(idle)))
+	end
+
+	local fights = c.F / t.alive
+	if fights >= 0.15 then
+		add(-30, L["Seen fighting for %s"]:format(ns.Clock(c.F * CFG.sampleInterval)))
+	elseif fights >= 0.04 then
+		add(-15, L["Seen fighting for %s"]:format(ns.Clock(c.F * CFG.sampleInterval)))
+	end
+	if t.casts >= 5 then add(-10, L["Seen casting %d times"]:format(t.casts)) end
+	if t.longestQuiet >= 300 and c.F == 0 and t.casts == 0 then
+		add(10, L["No activity seen for %s"]:format(ns.Clock(t.longestQuiet)))
+	end
+	p.alert = fights >= 0.04 or t.casts >= 5
+end
+
+-- match: players, duration, ticks, live (no readable scoreboard yet)
 function ns.Evaluate(match)
 	local outputs, kills = {}, {}
 	if not match.live then
@@ -89,59 +84,38 @@ function ns.Evaluate(match)
 			score = score + points
 			reasons[#reasons + 1] = { points = points, text = text }
 		end
-		p.defender, p.late, p.offline, p.idlePct = nil, nil, nil, nil
-		local tracked = t and t.hasPosition and t.alive >= CFG.minSamples
+		p.alert, p.lowOutput = nil, nil
+		local tracked = t and t.alive >= CFG.minSamples
 
 		if not match.live then
 			match.topDamage = math.max(match.topDamage, p.damage)
 			match.topHealing = math.max(match.topHealing, p.healing)
-			-- the scoreboard weighs more when it is all there is
-			if medOutput > 0 then
-				local share = p.output / medOutput
-				if p.output == 0 then
-					add(tracked and 30 or 50, L["No damage and no healing"])
-				elseif share < 0.10 then
-					add(tracked and 25 or 40, L["Under 10% of the usual output"])
-				elseif share < 0.25 then
-					add(tracked and 12 or 20, L["Under 25% of the usual output"])
-				end
-			end
-			if medKills > 0 then
-				if p.hks == 0 then
-					add(tracked and 10 or 15, L["No honorable kills"])
-				elseif p.hks / medKills < 0.15 then
-					add(tracked and 5 or 10, L["Hardly any honorable kills"])
-				end
-			end
-			if p.objectives > 0 then
-				add(-30, L["Played objectives (bases, flags and so on)"])
-			end
+			scoreScoreboard(p, medOutput, medKills, add)
 		end
-
-		if tracked then scoreMovement(p, t, add) end
-
-		if t and t.seen > 0 and t.count.O / t.seen > 0.3 then p.offline = true end
-		if t and match.ticks >= CFG.minSamples and t.seen / match.ticks < CFG.lateJoinRatio then p.late = true end
-		local short = not match.live and match.duration > 0 and match.duration < CFG.minMatchSeconds
+		if tracked then scoreTracking(p, t, match.live, add) end
 
 		p.score = math.max(0, math.min(100, score))
 		p.reasons = reasons
-		p.confidence = tracked and (t.seen / math.max(1, match.ticks) > 0.8 and 3 or 2) or 1
-		if p.late or p.offline or short then p.score = 0 end
+		local offline = t and t.seen > 0 and t.count.O / t.seen > 0.3
+		local late = t and match.ticks >= CFG.minSamples * 2 and t.seen / match.ticks < CFG.lateJoinRatio
+		local short = not match.live and match.duration > 0 and match.duration < CFG.minMatchSeconds
+		if offline or short or (late and not match.live) then p.score = 0 end
 
-		if p.late then
-			p.verdict = "late"
-		elseif p.offline then
+		if offline then
 			p.verdict = "offline"
+		elseif late and not match.live then
+			p.verdict = "late"
 		elseif short or (match.live and not tracked) then
 			p.verdict = "nodata"
 		elseif p.score >= 80 then
 			p.verdict = "afk"
 		elseif p.score >= PeonPatrolDB.threshold then
 			p.verdict = "suspect"
-		elseif p.defender then
+		elseif match.live and t.quiet >= CFG.watchSeconds then
+			p.verdict = "watch"
+		elseif p.lowOutput and p.alert and t.place then
 			p.verdict = "defender"
-		elseif p.score >= 35 then
+		elseif p.score >= 30 then
 			p.verdict = "unsure"
 		else
 			p.verdict = "active"
@@ -152,6 +126,7 @@ end
 ns.VERDICTS = {
 	afk      = { L["AFK"],          0.86, 0.27, 0.23 },
 	suspect  = { L["Suspicious"],   0.93, 0.53, 0.18 },
+	watch    = { L["Take a look"],  0.86, 0.74, 0.30 },
 	unsure   = { L["Unclear"],      0.86, 0.74, 0.30 },
 	defender = { L["Defender"],     0.33, 0.60, 0.88 },
 	active   = { L["Active"],       0.38, 0.72, 0.45 },
@@ -171,26 +146,27 @@ function ns.IsSuspect(p)
 	return not p.isPlayer and (v == "afk" or v == "suspect")
 end
 
+-- During a match the list also holds players nobody has seen doing anything
+function ns.IsListed(p)
+	return ns.IsSuspect(p) or (not p.isPlayer and ns.VerdictOf(p) == "watch")
+end
+
 -- One plain sentence for the detail panel
-function ns.Explain(p)
+function ns.Explain(p, live)
 	local v, t = ns.VerdictOf(p), p.track
 	if v == "trusted" then return L["You marked this player as fine."] end
 	if v == "late" then return L["Joined too late to be judged."] end
 	if v == "offline" then return L["Lost connection for a good part of the match."] end
 	if v == "nodata" then return L["Not enough data yet."] end
-	if v == "defender" then
-		if t.guardName and t.count.G / t.alive >= 0.2 then
-			return L["Held %s and stayed alert. Looks like a defender."]:format(t.guardName)
-		end
-		return L["Stood still but stayed alert. Probably guarding something."]
+	if v == "watch" then return L["No activity seen for %s. Check damage and map."]:format(ns.Clock(t.quiet)) end
+	if v == "defender" then return L["Little damage, but alert at %s. Looks like a defender."]:format(t.place) end
+	if v == "active" then return live and L["Has been seen doing something."] or L["Took part in the match."] end
+	if v == "unsure" then
+		return p.alert and L["Little output, but seen in action. May have been defending."] or L["Not enough evidence. Better not report."]
 	end
-	if v == "active" then return L["Took part in the match."] end
-	if p.confidence == 1 then return L["Judged by the scoreboard alone, so be careful."] end
-	if t.longestGap >= 180 then
-		if t.guardName and t.longestGuardGap >= 180 then
-			return L["Stood at %s, but did nothing for %s. Defenders move."]:format(t.guardName, ns.Clock(t.longestGuardGap))
-		end
-		return L["Did nothing at all for %s in a row."]:format(ns.Clock(t.longestGap))
-	end
-	return L["Contributed little. Look at the reasons before you report."]
+	if t and t.inactive > 0 then return L["The game itself marks this player as inactive."] end
+	if t and t.longestIdle >= 120 then return L["Stood around for %s without doing anything."]:format(ns.Clock(t.longestIdle)) end
+	if t and t.afk > 0 then return L["Was flagged <AFK>"] .. "." end
+	if t and p.alert then return L["Contributed little. Look at the reasons before you report."] end
+	return L["Did nothing that shows on the scoreboard."]
 end

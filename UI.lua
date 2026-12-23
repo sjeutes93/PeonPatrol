@@ -14,13 +14,13 @@ local C = {
 	text = { 0.9, 0.9, 0.88 }, dim = { 0.56, 0.58, 0.61 }, accent = { 0.867, 0.604, 0.169 },
 }
 local STATES = {
-	{ "M", L["Moving"],        0.36, 0.67, 0.43 },
-	{ "F", L["Fighting"],      0.90, 0.68, 0.24 },
-	{ "G", L["At objective"],  0.30, 0.56, 0.86 },
-	{ "I", L["Idle"],          0.80, 0.25, 0.22 },
-	{ "S", L["Starting area"], 0.52, 0.17, 0.17 },
-	{ "D", L["Dead"],          0.30, 0.31, 0.34 },
-	{ "O", L["Offline"],       0.16, 0.17, 0.19 },
+	{ "F", L["Fighting"],       0.90, 0.68, 0.24 },
+	{ "M", L["Moving"],         0.36, 0.67, 0.43 },
+	{ "I", L["Standing still"], 0.62, 0.36, 0.30 },
+	{ "A", L["Inactive"],       0.88, 0.22, 0.20 },
+	{ "U", L["Out of sight"],   0.21, 0.23, 0.27 },
+	{ "D", L["Dead"],           0.40, 0.41, 0.45 },
+	{ "O", L["Offline"],        0.12, 0.13, 0.15 },
 }
 local STATE = {}
 for _, s in ipairs(STATES) do STATE[s[1]] = s end
@@ -160,7 +160,7 @@ end
 
 local function drawStrip(strip, match, t)
 	local used = 0
-	local hasData = t and t.hasPosition and #t.states > 0 and match.ticks > 0
+	local hasData = t and #t.states > 0 and match.ticks > 0
 	if hasData then
 		local list = bins(match, t)
 		local b = 1
@@ -278,16 +278,34 @@ local function drawRow(row, p)
 		bar:SetWidth(math.max(0.1, p[key] / top * 58))
 		bar:SetShown(p[key] > 0)
 	end
+	if current.live then
+		-- secret values: hand them over as they are and never look at them
+		local info = p.shown
+		if info then
+			row.damage:SetText(AbbreviateNumbers(info.damageDone))
+			row.healing:SetText(AbbreviateNumbers(info.healingDone))
+			row.hks:SetText(info.honorableKills)
+		else
+			row.damage:SetText("-")
+			row.healing:SetText("-")
+			row.hks:SetText("-")
+		end
+		row.objectives:SetText("-")
+	else
+		row.damage:SetText(short(p.damage))
+		row.healing:SetText(short(p.healing))
+		row.hks:SetText(p.hks)
+		row.objectives:SetText(p.objectives)
+	end
 	for c = 4, #COLUMNS do
 		local key = COLUMNS[c][1]
-		row[key]:SetText(current.live and "-" or (key == "hks" or key == "objectives") and tostring(p[key]) or short(p[key]))
-		row[key]:SetAlpha((current.live or p[key] == 0) and 0.4 or 1)
+		row[key]:SetAlpha(not current.live and p[key] == 0 and 0.4 or 1)
 	end
 	row:Show()
 end
 
 local function belongs(p)
-	if tab == "suspects" then return p.ally and ns.IsSuspect(p) end
+	if tab == "suspects" then return p.ally and (current.live and ns.IsListed(p) or ns.IsSuspect(p)) end
 	if tab == "team" then return p.ally end
 	return not p.ally
 end
@@ -310,9 +328,11 @@ local function buildList()
 end
 
 ---------------------------------------------------------------------------
--- Map with the path of one player
+-- Team map, live only. The game places the dots itself and does not tell
+-- addons where they are, but looking is allowed.
 ---------------------------------------------------------------------------
-local MAP_W, MAP_H, DOTS = DETAIL - 24, 184, 160
+local MAP_W, MAP_H = DETAIL - 24, 184
+local DOT = "WhiteCircle-RaidBlips"
 
 local function createMap(parent)
 	local map = CreateFrame("Frame", nil, parent)
@@ -320,19 +340,11 @@ local function createMap(parent)
 	map:SetClipsChildren(true)
 	local bg = fill(map, C.bar)
 	bg:SetAllPoints()
-	map.tiles, map.grid, map.dots, map.pois = {}, {}, {}, {}
-	for i = 1, 5 do
-		local v, h = fill(map, { 1, 1, 1, 0.04 }, "BORDER"), fill(map, { 1, 1, 1, 0.04 }, "BORDER")
-		v:SetSize(1, MAP_H) v:SetPoint("TOPLEFT", i * MAP_W / 6, 0)
-		h:SetSize(MAP_W, 1) h:SetPoint("TOPLEFT", 0, -i * MAP_H / 6)
-		map.grid[#map.grid + 1], map.grid[#map.grid + 2] = v, h
-	end
-	map.top = CreateFrame("Frame", nil, map)
-	map.top:SetAllPoints()
-	map.start = text(map.top, 10, C.dim, "CENTER")
-	map.start:SetText(L["Start"])
-	map.empty = text(map.top, 11, C.dim, "CENTER")
-	map.empty:SetPoint("CENTER")
+	map.tiles = {}
+	map.pins = CreateFrame("UnitPositionFrame", nil, map)
+	map.pins:SetAllPoints()
+	map.hint = text(map.pins, 11, { 1, 1, 1 }, "CENTER")
+	map.hint:SetPoint("BOTTOM", 0, 5)
 	return map
 end
 
@@ -340,12 +352,10 @@ local function drawTiles(map, mapID)
 	if map.shownMap == mapID then return end
 	map.shownMap = mapID
 	for _, tile in ipairs(map.tiles) do tile:Hide() end
-	local layers = mapID and C_Map.GetMapArtLayers(mapID)
-	local textures = mapID and C_Map.GetMapArtLayerTextures(mapID, 1)
+	local layers = C_Map.GetMapArtLayers(mapID)
+	local textures = C_Map.GetMapArtLayerTextures(mapID, 1)
 	local layer = layers and layers[1]
-	local hasArt = layer and textures and #textures > 0
-	for _, line in ipairs(map.grid) do line:SetShown(not hasArt) end
-	if not hasArt then return end
+	if not layer or not textures then return end
 	local sx, sy = MAP_W / layer.layerWidth, MAP_H / layer.layerHeight
 	local columns = math.ceil(layer.layerWidth / layer.tileWidth)
 	for i, file in ipairs(textures) do
@@ -356,55 +366,71 @@ local function drawTiles(map, mapID)
 		tile:SetSize(layer.tileWidth * sx, layer.tileHeight * sy)
 		tile:ClearAllPoints()
 		tile:SetPoint("TOPLEFT", col * layer.tileWidth * sx, -line * layer.tileHeight * sy)
-		tile:SetVertexColor(0.62, 0.62, 0.62)
+		tile:SetVertexColor(0.6, 0.6, 0.6)
 		tile:Show()
 	end
 end
 
-local function drawMap(map, match, t)
-	drawTiles(map, match.mapID)
-	local used = 0
-	local hasData = t and t.hasPosition
-	if hasData then
-		local step = math.max(1, #t.states / DOTS)
-		local i = 1
-		while i <= #t.states do
-			local k = math.floor(i)
-			local x, y = ns.DecodePosition(t.path, k)
-			if x then
-				used = used + 1
-				local dot = map.dots[used] or map.top:CreateTexture(nil, "ARTWORK")
-				map.dots[used] = dot
-				local s = STATE[t.states:sub(k, k)]
-				-- places where somebody stayed get bigger marks
-				local still = s[1] == "I" or s[1] == "S" or s[1] == "G"
-				dot:SetColorTexture(s[3], s[4], s[5], still and 0.9 or 0.75)
-				dot:SetSize(still and 6 or 3, still and 6 or 3)
-				dot:ClearAllPoints()
-				dot:SetPoint("CENTER", map, "TOPLEFT", x * MAP_W, -y * MAP_H)
-				dot:Show()
-			end
-			i = i + step
+local function drawMap(map, p)
+	local mapID = C_Map.GetBestMapForUnit("player")
+	local pins = map.pins
+	pins:ClearUnits()
+	if not mapID or not ns.readable(mapID) then
+		map.hint:SetText(L["No map here"])
+		pins:FinalizeUnits()
+		return
+	end
+	drawTiles(map, mapID)
+	pins:SetUiMapID(mapID)
+	for _, other in ipairs(current.players) do
+		if other ~= p and other.unit and UnitExists(other.unit) then
+			pins:AddUnit(other.unit, DOT, 10, 10, 0.75, 0.78, 0.82, 0.7, 1, false)
 		end
 	end
-	for i = used + 1, #map.dots do map.dots[i]:Hide() end
+	if p.unit and UnitExists(p.unit) then
+		pins:AddUnit(p.unit, DOT, 30, 30, 1, 0.45, 0.1, 1, 7, false)
+	end
+	pins:FinalizeUnits()
+	map.hint:SetText(L["Orange: %s"]:format(p.name))
+end
 
-	local pois = match.pois or {}
-	for i, poi in ipairs(pois) do
-		local label = map.pois[i] or text(map.top, 10, { 1, 1, 1 }, "CENTER")
-		map.pois[i] = label
-		label:ClearAllPoints()
-		label:SetPoint("CENTER", map, "TOPLEFT", poi.x * MAP_W, -poi.y * MAP_H + 11)
-		label:SetText(poi.name)
-		label:SetShown(#pois <= 8)
+-- After the match the same space holds the facts
+local FACTS = 9
+
+local function createFacts(parent)
+	local facts = CreateFrame("Frame", nil, parent)
+	facts:SetSize(MAP_W, MAP_H)
+	local bg = fill(facts, C.bar)
+	bg:SetAllPoints()
+	facts.lines = {}
+	for i = 1, FACTS do
+		local y = 8 - i * 19.5
+		local label, value = text(facts, 12, C.dim), text(facts, 12, C.text, "RIGHT")
+		label:SetPoint("TOPLEFT", 10, y)
+		label:SetWidth(176)
+		label:SetWordWrap(false)
+		value:SetPoint("TOPRIGHT", -10, y)
+		facts.lines[i] = { label, value }
 	end
-	for i = #pois + 1, #map.pois do map.pois[i]:Hide() end
-	map.start:SetShown(match.startX ~= nil)
-	if match.startX then
-		map.start:ClearAllPoints()
-		map.start:SetPoint("CENTER", map, "TOPLEFT", match.startX * MAP_W, -match.startY * MAP_H + 11)
+	return facts
+end
+
+local function drawFacts(facts, p)
+	local list, t = {}, p.track
+	local function add(label, value) list[#list + 1] = { label, tostring(value) } end
+	add(L["Damage"], short(p.damage))
+	add(L["Healing"], short(p.healing))
+	add(L["Killing blows / deaths"], p.kbs .. " / " .. p.deaths)
+	if t then
+		add(L["Seen in combat"], ns.Clock(t.count.F * ns.CONFIG.sampleInterval))
+		add(L["Longest stand in sight"], ns.Clock(t.longestIdle))
+		if t.place then add(L["Seen near you at"], t.place) end
 	end
-	map.empty:SetText(hasData and "" or L["No movement data"])
+	for _, stat in ipairs(p.stats) do add(stat.name, stat.value) end
+	for i, line in ipairs(facts.lines) do
+		line[1]:SetText(list[i] and list[i][1] or "")
+		line[2]:SetText(list[i] and list[i][2] or "")
+	end
 end
 
 ---------------------------------------------------------------------------
@@ -437,6 +463,8 @@ local function createDetail()
 
 	body.map = createMap(body)
 	body.map:SetPoint("TOPLEFT", 12, -74)
+	body.facts = createFacts(body)
+	body.facts:SetPoint("TOPLEFT", 12, -74)
 	body.strip = createStrip(body, MAP_W, 12)
 	body.strip:SetPoint("TOPLEFT", 12, -264)
 	body.shares = text(body, 11, C.dim)
@@ -495,12 +523,14 @@ local function drawDetail()
 	body.name:SetTextColor(classColor(p.class))
 	body.verdict:SetText(v[1])
 	body.verdict:SetTextColor(v[2], v[3], v[4])
-	body.summary:SetText(ns.Explain(p))
-	drawMap(body.map, current, p.track)
+	body.summary:SetText(ns.Explain(p, current.live))
+	body.map:SetShown(current.live == true)
+	body.facts:SetShown(not current.live)
+	if current.live then drawMap(body.map, p) else drawFacts(body.facts, p) end
 	drawStrip(body.strip, current, p.track)
-	body.shares:SetText(p.track and p.track.hasPosition and shares(p.track) or "")
+	body.shares:SetText(p.track and shares(p.track) or "")
 	body.score:SetText(L["Suspicion: %d / 100"]:format(p.score))
-	body.data:SetText(({ L["Data: scoreboard only"], L["Data: partial"], L["Data: complete"] })[p.confidence])
+	body.data:SetText(current.live and L["The scoreboard counts later"] or not p.track and L["Scoreboard only"] or "")
 
 	-- strongest evidence first, whichever way it points
 	local reasons = {}
@@ -588,11 +618,12 @@ local function createOptions()
 
 	checkbox(options, L["Open after each battleground"], "autoShow", -60)
 	checkbox(options, L["Only if somebody looks suspicious"], "onlySuspects", -90)
-	checkbox(options, L["Show minimap button"], "minimap", -120, function() ns.UpdateMinimapButton() end)
-	stepper(options, L["Suspicious from this many points"], -160,
+	checkbox(options, L["Tell me about suspects during the match"], "warn", -120)
+	checkbox(options, L["Show minimap button"], "minimap", -150, function() ns.UpdateMinimapButton() end)
+	stepper(options, L["Suspicious from this many points"], -190,
 		function() return PeonPatrolDB.threshold end,
 		function(d) ns.SetThreshold(PeonPatrolDB.threshold + d * 5) end)
-	stepper(options, L["Window size"], -194,
+	stepper(options, L["Window size"], -224,
 		function() return ("%d%%"):format(PeonPatrolDB.scale * 100 + 0.5) end,
 		function(d)
 			PeonPatrolDB.scale = math.max(0.7, math.min(1.4, PeonPatrolDB.scale + d * 0.05))
@@ -715,7 +746,7 @@ local function createLegend()
 			local fs = text(window, 11, C.dim)
 			fs:SetPoint("BOTTOMLEFT", x + 14, 7)
 			fs:SetText(s[2])
-			x = x + 106
+			x = x + 108
 		end
 	end
 end
@@ -807,7 +838,7 @@ local function drawChrome()
 	for _, p in ipairs(current and current.players or {}) do
 		if p.ally then
 			counts.team = counts.team + 1
-			if ns.IsSuspect(p) then counts.suspects = counts.suspects + 1 end
+			if current.live and ns.IsListed(p) or ns.IsSuspect(p) then counts.suspects = counts.suspects + 1 end
 		else
 			counts.enemies = counts.enemies + 1
 		end
@@ -862,17 +893,17 @@ function ns.RefreshWindow()
 	drawDetail()
 end
 
--- while the live view is open, follow the match
-function ns.OnSample()
-	if window and window:IsShown() and current and current.live then
-		local guid = selected and selected.guid
-		current = ns.LiveMatch()
-		selected = nil
-		for _, p in ipairs(current.players) do
-			if p.guid == guid then selected = p end
-		end
-		ns.RefreshWindow()
+function ns.IsLiveShown()
+	return window ~= nil and window:IsShown() and current ~= nil and current.live == true
+end
+
+function ns.UpdateLive(match)
+	local guid = selected and selected.guid
+	current, selected = match, nil
+	for _, p in ipairs(current.players) do
+		if p.guid == guid then selected = p end
 	end
+	ns.RefreshWindow()
 end
 
 function ns.ShowWindow(match)
@@ -880,7 +911,13 @@ function ns.ShowWindow(match)
 	if match == "live" then match = ns.LiveMatch() end
 	current = match or current or PeonPatrolDB.history[1]
 	if match then selected, offset = nil, 0 end
-	if match then tab = ns.CountSuspects(match) > 0 and not match.live and "suspects" or "team" end
+	if match then
+		local listed = 0
+		for _, p in ipairs(match.players) do
+			if p.ally and (match.live and ns.IsListed(p) or ns.IsSuspect(p)) then listed = listed + 1 end
+		end
+		tab = listed > 0 and "suspects" or "team"
+	end
 	window:Show()
 	ns.RefreshWindow()
 end

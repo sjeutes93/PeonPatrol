@@ -12,44 +12,43 @@ Made for the battlegrounds in **WoW Forever** (interface 16001): Warsong Gulch, 
 
 ## AFK or defending?
 
-Both look the same on the scoreboard: hardly any damage, hardly any kills. They don't look the same on the map.
-
-During the match Peon Patrol checks every three seconds where your teammates are and whether they show a sign of life: a step, a cast nearby, a fight. That leads to one of these verdicts:
+On the scoreboard both look the same: hardly any damage, hardly any kills. And in battlegrounds the game doesn't tell addons where players are. Peon Patrol works with what is left: who is in combat, who moves or casts near you, who dies, and whom the game itself marks as inactive.
 
 | Verdict | Meaning |
 |---|---|
-| **AFK** | 80 points or more. Usually many minutes in a row without a sign of life |
+| **AFK** | 80 points or more. Strong evidence |
 | **Suspicious** | 60 points or more. Worth a look |
+| **Take a look** | Only during the match: no activity seen for two and a half minutes |
 | **Unclear** | Contributed little, but there is not enough evidence |
-| **Defender** | Guarded a spot and stayed alert |
+| **Defender** | Little damage, but seen alert near you |
 | **Active** | Took part |
 | **Joined late**, **Disconnected** | Not judged |
 
-The strip next to each name shows the whole match at a glance: moving, fighting, at an objective, idle, in the starting area, dead. Click a player for the map with their path and the reasons behind the score.
+### During the match
 
-### What counts
+`/bgcheck live` shows your team with real damage, healing and kills. Pick a player and the big orange dot on the map is them. A dot at a base is probably a defender. A dot in the starting area is not.
+
+Addons may show these numbers and dots during a match, but not calculate with them. That last look is yours.
+
+### What counts after the match
 
 | What happened | Points |
 |---|---|
-| No sign of life for 2 / 3 / 5 / 10 minutes in a row | +10 / +20 / +35 / +55 |
-| The game itself marked them as inactive | up to +40 |
-| No damage and no healing | +30 |
-| Under 10% / under 25% of the match median | +25 / +12 |
+| No damage and no healing | +50 |
+| Under 10% / under 25% of the match median | +40 / +20 |
+| Marked inactive by the game | up to +40 |
 | Was flagged `<AFK>` | +30 |
-| Idle more than 80% / 60% of the time | +25 / +12 |
-| Never left the starting area | +25 |
-| Was attacked and did not react | +15 |
-| No honorable kills / hardly any | +10 / +5 |
-| Guarded an objective and stayed alert | -35 |
-| Stood still elsewhere, but kept shifting or casting | -30 |
-| Took part in objectives | -30 |
-| Moved around a lot | -20 |
-| Fought regularly | -15 |
+| Stood still in plain sight for 1 / 3 / 5 minutes | +10 / +20 / +30 |
+| No honorable kills / hardly any | +15 / +10 |
+| No activity seen for 5 minutes | +10 |
+| Took part in objectives | -40 |
+| Seen fighting | up to -30 |
+| Seen casting | -10 |
 
 ### What it can't see
 
-- Enemies can't be followed, so they are judged by the scoreboard alone.
-- Objectives come from the battleground map. Where the map shows none, like a flag room, alert players are still recognised, just without a place name.
+- A defender far away from you whose base is never attacked looks like somebody who is AFK. That's what the live map is for.
+- Enemies are judged by the scoreboard alone.
 - After a `/reload` in the middle of a match, tracking starts over.
 
 ## Before you hit report
