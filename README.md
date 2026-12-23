@@ -2,7 +2,7 @@
 
 Peon Patrol checks the scoreboard when a battleground ends and lists the players on your team who were probably AFK. One click opens Blizzard's own report window for that player.
 
-It works in every battleground, including Warsong Gulch, Arathi Basin and Alterac Valley. Made for **WoW Forever** (interface 16001), in English and German.
+Made for the battlegrounds in **WoW Forever** (interface 16001): Warsong Gulch, Arathi Basin and Alterac Valley. In English and German.
 
 *Peon Patrol zeigt nach jedem Schlachtfeld, wer in deinem Team vermutlich AFK war. Zum Melden öffnet sich Blizzards eigenes Fenster. Das Addon ist komplett auf Deutsch verfügbar.*
 

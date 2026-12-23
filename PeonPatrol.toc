@@ -5,6 +5,7 @@
 ## Author: sjeutes93
 ## Version: @project-version@
 ## Category: PvP
+## X-Curse-Project-ID: 1896716
 ## X-License: MIT
 ## X-Website: https://github.com/sjeutes93/PeonPatrol
 ## IconTexture: Interface\AddOns\PeonPatrol\Media\Icon
