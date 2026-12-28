@@ -47,6 +47,9 @@ function ns.TestMatch()
 	add("Hexbeth", "SHAMAN", false, 29800, 21000, 5, 33, 7, 1, 1)
 	add("Foemar", "MAGE", false, 57200, 0, 11, 37, 6, 1, 0)
 	add("Backstabbo", "ROGUE", false, 41000, 0, 14, 35, 5, 3, 0)
+	for _, p in ipairs(players) do
+		if p.name == "Snorebert" then p.others = 2 end
+	end
 	local match = {
 		map = L["Arathi Basin (test)"], time = date("%d.%m. %H:%M"), duration = TICKS * CFG.sampleInterval, won = true,
 		ticks = TICKS, players = players, test = true,

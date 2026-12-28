@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.2.0
+
+**Finds the ones it missed**
+- One quick hit was enough to slip through. Output and kills are now measured against the rest of the match in finer steps
+- Close calls show up in the suspects tab as well, marked as unclear
+- Being hit no longer counts as fighting for players who did next to nothing
+- Teammates who joined later are compared for the time they were there
+- Saved matches are scored again with the new rules
+
+**New**
+- Short introduction on first login, `/bgcheck tutorial` shows it again
+- See how many Peon Patrol users on your team have reported a player already. Optional, you decide in the introduction. It never changes a score
+- "Mark as fine" is gone, it confused more than it helped
+
 ## 2.1.0
 
 Suspects now show up while the match is still running.

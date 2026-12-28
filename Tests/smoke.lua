@@ -16,6 +16,9 @@ local team = {
 	{ "FarSleeper", act = function() return false, 0, false end },
 	{ "Late", from = 600, act = function(t) return t % 60 < 20, 7, false end },
 	{ "Offline", off = 100, act = function() return false, 7, true end },
+	{ "OneHit", dmg = 400, hks = 3, act = function(t) return t > 60 and t < 70, 0, false end },
+	{ "Lowbie", dmg = 7000, hks = 22, act = function(t) return t % 90 < 30, 7, false end },
+	{ "Mage", dmg = 42000, hks = 27, act = function(t) return t % 70 < 30, 7, false end },
 	{ "Healer", heal = 60000, hks = 28, casts = true, act = function(t) return t % 80 < 40, 5, true end },
 }
 local clock, gates, complete, locked = 0, false, false, true
@@ -56,6 +59,9 @@ PlayerLocation = { CreateFromGUID = function(_, g) return { guid = g, IsValid = 
 C_ReportSystem = { CanReportPlayer = function() return true end }
 ReportInfo = { CreateReportInfoFromType = function(_, t) return { type = t } end }
 ReportFrame = { InitiateReport = function(_, info, name, location) sent = { info.type, name, location.guid } end }
+local wire = {}
+C_ChatInfo = { InChatMessagingLockdown = function() return locked end, RegisterAddonMessagePrefix = function() end,
+	SendAddonMessage = function(_, message) wire[#wire + 1] = message end }
 local said, say = {}, print
 function print(msg) said[#said + 1] = msg end
 
@@ -105,14 +111,30 @@ for name, verdict in pairs({ Fighter = "active", Healer = "active", Marked = "af
 	assert(by[name].verdict == verdict, name .. " is " .. by[name].verdict)
 end
 assert(ns.IsSuspect(by.FarSleeper) and not ns.IsSuspect(by.FarGuard))
+assert(ns.IsSuspect(by.OneHit), "one hit is no excuse")
+assert(not ns.IsListed(by.Lowbie), "low level is not AFK")
 
 ns.Report(by.Marked)
 assert(sent[1] == 14 and sent[2] == "Marked" and sent[3] == "G2")
 stub.fire("REPORT_PLAYER_RESULT", 0, 14)
 assert(by.Marked.reported and ns.TimesSeen(by.Marked) == 1)
-ns.ToggleTrust(by.Marked)
-assert(not ns.IsSuspect(by.Marked))
-ns.ToggleTrust(by.Marked)
+assert(#wire == 0, "nothing is shared without consent")
+
+-- shared reports
+PeonPatrolDB.share = true
+ns.ShareReport(by.Marked)
+assert(#wire == 1 and wire[1]:find("G2", 1, true))
+local function receive(message, sender) stub.fire("CHAT_MSG_ADDON", "PeonPatrol", message, "INSTANCE_CHAT", sender) end
+by.Statue.guid = "Player-1-0A"
+receive("R1:111111:Player-1-0A", "Anna")
+receive("R1:111111:Player-1-0A", "Anna")
+receive("R1:222222:Player-1-0A", "Bert")
+receive("garbage", "Carl")
+receive(SECRET, SECRET)
+assert(by.Statue.others == 2, "one voice per player")
+local before = by.Statue.score
+ns.Evaluate(match)
+assert(by.Statue.score == before, "reports never change the score")
 
 -- the game may hide speed as well: nothing may break, nobody gets blamed for it
 complete, locked, hideSpeed = false, true, true
@@ -123,7 +145,7 @@ complete, locked = true, false
 
 -- click everything once
 ns.scanned = true
-for _, command in ipairs({ "", "", "test", "live", "scan", "auto", "threshold 50", "debug", "reset", "nonsense" }) do SlashCmdList.PEONPATROL(command) end
+for _, command in ipairs({ "", "", "test", "live", "scan", "auto", "threshold 50", "debug", "tutorial", "reset", "nonsense" }) do SlashCmdList.PEONPATROL(command) end
 assert(#PeonPatrolDB.history == 1, "scan replaces the entry")
 for round = 1, 2 do
 	ns.ShowWindow(ns.TestMatch())

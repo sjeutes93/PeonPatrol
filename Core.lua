@@ -160,8 +160,13 @@ local function finish(match)
 	while #db.history > CFG.historySize do table.remove(db.history) end
 	remember(match)
 
-	local suspects = ns.CountSuspects(match)
-	ns.Print(L["Suspects on your team: %d"]:format(suspects))
+	match.id = ns.matchID
+	ns.ApplyReports(match)
+	local suspects, listed = ns.CountSuspects(match), 0
+	for _, p in ipairs(match.players) do
+		if p.ally and ns.IsListed(p) then listed = listed + 1 end
+	end
+	ns.Print(L["Suspects on your team: %d, close calls: %d"]:format(suspects, listed - suspects))
 	if db.autoShow and (suspects > 0 or not db.onlySuspects) then
 		ns.ShowWindow(match)
 	else
@@ -204,20 +209,43 @@ function ns.Report(p)
 	ReportFrame:InitiateReport(info, p.name, location, false)
 end
 
-function ns.ToggleTrust(p)
-	if not p then return end
-	if not p.guid then
-		ns.Print(L["This is a test entry."])
-		return
-	end
-	local trusted = PeonPatrolDB.trusted
-	if trusted[p.guid] then
-		trusted[p.guid] = nil
-	else
-		trusted[p.guid] = p.name
-		PeonPatrolDB.known[p.guid] = nil
-	end
+---------------------------------------------------------------------------
+-- Tells other Peon Patrol users on the team who has been reported already.
+-- Only after the match, only if the player agreed, and it never changes a score.
+---------------------------------------------------------------------------
+local PREFIX = "PeonPatrol"
+local session = tostring(math.random(100000, 999999))
+
+function ns.ShareReport(p)
+	if not PeonPatrolDB.share or not p.guid or not ns.InBattleground() then return end
+	if C_ChatInfo.InChatMessagingLockdown() then return end
+	C_ChatInfo.SendAddonMessage(PREFIX, "R1:" .. session .. ":" .. p.guid, "INSTANCE_CHAT")
+end
+
+function ns.OnMessage(prefix, message, channel, sender)
+	if not readable(prefix, message, channel, sender) then return end
+	if prefix ~= PREFIX or channel ~= "INSTANCE_CHAT" or not PeonPatrolDB.share then return end
+	local from, guid = message:match("^R1:(%d+):(Player%-[%x%-]+)$")
+	if not guid or from == session then return end
+	local reports = ns.reports[guid] or {}
+	ns.reports[guid] = reports
+	reports[sender] = true -- one voice per player
+	ns.ApplyReports(PeonPatrolDB.history[1])
 	ns.RefreshWindow()
+end
+
+function ns.ApplyReports(match)
+	if not match or match.id ~= ns.matchID then return end
+	for _, p in ipairs(match.players) do
+		local n = 0
+		for _ in pairs(p.guid and ns.reports[p.guid] or {}) do n = n + 1 end
+		if n > 0 and not p.isPlayer then p.others = n end
+	end
+end
+
+-- Reports known to this player: their own plus those of other users
+function ns.CountReports(p)
+	return (p.reported and 1 or 0) + (p.others or 0)
 end
 
 ---------------------------------------------------------------------------
@@ -233,8 +261,9 @@ local function loadSettings()
 	for key, value in pairs(defaults) do
 		if db[key] == nil then db[key] = value end
 	end
-	db.history, db.known, db.trusted = db.history or {}, db.known or {}, db.trusted or {}
+	db.history, db.known, db.trusted = db.history or {}, db.known or {}, nil
 	db.last, db.showAll, db.showEnemies = nil, nil, nil -- from version 1
+	for _, match in ipairs(db.format == 2 and db.history or {}) do ns.Evaluate(match) end
 	if db.format ~= 2 then -- matches saved by 2.0 were tracked differently
 		db.history, db.format = {}, 2
 	end
@@ -252,11 +281,15 @@ events:RegisterEvent("ADDON_LOADED")
 events:RegisterEvent("PLAYER_ENTERING_WORLD")
 events:RegisterEvent("PVP_MATCH_COMPLETE")
 events:RegisterEvent("REPORT_PLAYER_RESULT")
-events:SetScript("OnEvent", function(self, event, arg1, arg2)
+events:RegisterEvent("CHAT_MSG_ADDON")
+events:SetScript("OnEvent", function(self, event, arg1, arg2, arg3, arg4)
 	if event == "UNIT_SPELLCAST_SUCCEEDED" then
 		ns.OnCast(arg1)
+	elseif event == "CHAT_MSG_ADDON" then
+		ns.OnMessage(arg1, arg2, arg3, arg4)
 	elseif event == "ADDON_LOADED" and arg1 == ADDON then
 		loadSettings()
+		C_ChatInfo.RegisterAddonMessagePrefix(PREFIX)
 		ns.CreateMinimapButton()
 	elseif event == "PLAYER_ENTERING_WORLD" then
 		stopTracking()
@@ -266,6 +299,10 @@ events:SetScript("OnEvent", function(self, event, arg1, arg2)
 			ns.ticker = C_Timer.NewTicker(CFG.sampleInterval, ns.Sample)
 			self:RegisterEvent("UNIT_SPELLCAST_SUCCEEDED")
 			if C_PvP.IsMatchComplete() then ns.Scan() end
+		elseif not PeonPatrolDB.tutorialDone and not IsInInstance() then
+			C_Timer.After(4, function()
+				if not InCombatLockdown() and not ns.InBattleground() then ns.StartTutorial() end
+			end)
 		end
 	elseif event == "PVP_MATCH_COMPLETE" then
 		stopTracking()
@@ -273,7 +310,10 @@ events:SetScript("OnEvent", function(self, event, arg1, arg2)
 		C_Timer.After(0.5, function() ns.Scan() end)
 	elseif event == "REPORT_PLAYER_RESULT" then
 		if ns.pendingReport and arg2 == Enum.ReportType.PvPScoreboard then
-			if arg1 == Enum.SendReportResult.Success then ns.pendingReport.reported = true end
+			if arg1 == Enum.SendReportResult.Success then
+				ns.pendingReport.reported = true
+				ns.ShareReport(ns.pendingReport)
+			end
 			ns.pendingReport = nil
 			ns.RefreshWindow()
 		end
@@ -309,11 +349,13 @@ SlashCmdList.PEONPATROL = function(msg)
 	elseif (cmd == "threshold" or cmd == "schwelle") and tonumber(arg) then
 		ns.SetThreshold(tonumber(arg))
 		ns.Print(L["Suspicious from %d points."]:format(db.threshold))
+	elseif cmd == "help" or cmd == "tutorial" then
+		ns.StartTutorial()
 	elseif cmd == "debug" then
 		local t, d = ns.tracker, ns.tracker.debug
 		local n = 0
 		for _ in pairs(t.players) do n = n + 1 end
-		ns.Print(("v2.1, ticks %d, players %d, samples %d, hidden units %d"):format(t.ticks, n, d.samples, d.hidden))
+		ns.Print(("v2.2, ticks %d, players %d, samples %d, hidden units %d"):format(t.ticks, n, d.samples, d.hidden))
 		ns.Print(("nearby %d, speed %d, speed hidden %d, casts %d, casts hidden %d"):format(d.visible, d.speed, d.speedHidden, d.cast, d.castHidden))
 		for _, p in pairs(t.players) do
 			if p.inactive > 0 or p.afk > 0 then ns.Print(("%s: inactive %d, afk %d"):format(p.name or "?", p.inactive, p.afk)) end
@@ -322,7 +364,7 @@ SlashCmdList.PEONPATROL = function(msg)
 		db.pos, db.scale = nil, 1
 		ns.ResetPosition()
 	else
-		ns.Print(L["/bgcheck (window), live, test, scan, auto, threshold <1-100>, reset"])
+		ns.Print(L["/bgcheck (window), live, test, scan, auto, threshold <10-80>, tutorial, reset"])
 	end
 end
 

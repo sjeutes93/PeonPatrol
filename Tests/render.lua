@@ -2,12 +2,19 @@
 local stub = dofile("Tests/stub.lua")
 C_Map.GetMapArtLayers = function() end
 C_Map.GetMapArtLayerTextures = function() end
+C_ChatInfo = { RegisterAddonMessagePrefix = function() end }
 local ns = {}
 stub.load(ns)
+PeonPatrolDB.share = true
 ns.ShowWindow(ns.TestMatch())
 if arg[2] == "settings" then
 	for _, f in ipairs(stub.frames) do
 		if f.scripts.OnShow and f.level and f.level > 50 then f:Show() end
+	end
+elseif arg[2] and arg[2]:match("^step") then
+	ns.StartTutorial()
+	for _ = 2, tonumber(arg[2]:match("%d")) do
+		for _, f in ipairs(stub.frames) do if f.label and (f.label.text == "Next" or f.label.text == "Weiter") then f.scripts.OnClick(f) break end end
 	end
 elseif arg[2] then
 	for _, f in ipairs(stub.frames) do -- the team tab, then the player

@@ -14,26 +14,37 @@ function ns.Clock(seconds)
 	return ("%d:%02d"):format(math.floor(seconds / 60), seconds % 60)
 end
 
-local function scoreScoreboard(p, medOutput, medKills, add)
+-- One hit is enough to not have zero damage, so everything is measured against
+-- what the others did. Teammates who joined later are compared for their time.
+local function scoreScoreboard(p, medOutput, medKills, presence, add)
 	if medOutput > 0 then
-		local share = p.output / medOutput
+		local share = p.output / (medOutput * presence)
+		p.share = share
 		if p.output == 0 then
 			add(50, L["No damage and no healing"])
-		elseif share < 0.10 then
-			add(40, L["Under 10% of the usual output"])
-		elseif share < 0.25 then
-			add(20, L["Under 25% of the usual output"])
+		elseif share < 0.03 then
+			add(50, L["Under %d%% of the usual output"]:format(3))
+		elseif share < 0.08 then
+			add(45, L["Under %d%% of the usual output"]:format(8))
+		elseif share < 0.15 then
+			add(30, L["Under %d%% of the usual output"]:format(15))
+		elseif share < 0.30 then
+			add(15, L["Under %d%% of the usual output"]:format(30))
 		end
-		p.lowOutput = share < 0.25
+		p.lowOutput = share < 0.30
 	end
 	if medKills > 0 then
+		local share = p.hks / (medKills * presence)
 		if p.hks == 0 then
-			add(15, L["No honorable kills"])
-		elseif p.hks / medKills < 0.15 then
-			add(10, L["Hardly any honorable kills"])
+			add(20, L["No honorable kills"])
+		elseif share < 0.10 then
+			add(15, L["Hardly any honorable kills"])
+		elseif share < 0.25 then
+			add(8, L["Few honorable kills"])
 		end
 	end
-	if p.objectives > 0 then add(-40, L["Played objectives (bases, flags and so on)"]) end
+	if p.deaths == 0 and p.share and p.share < 0.15 then add(5, L["Never died"]) end
+	if p.objectives > 0 then add(-30, L["Played objectives (bases, flags and so on)"]) end
 end
 
 local function scoreTracking(p, t, live, add)
@@ -52,17 +63,17 @@ local function scoreTracking(p, t, live, add)
 		add(live and points + 20 or points, L["Stood still in plain sight for %s"]:format(ns.Clock(idle)))
 	end
 
+	-- being hit also counts as combat, so it only helps those who did something
 	local fights = c.F / t.alive
-	if fights >= 0.15 then
-		add(-30, L["Seen fighting for %s"]:format(ns.Clock(c.F * CFG.sampleInterval)))
-	elseif fights >= 0.04 then
-		add(-15, L["Seen fighting for %s"]:format(ns.Clock(c.F * CFG.sampleInterval)))
+	local didSomething = live or not p.share or p.share >= 0.03
+	if didSomething and fights >= 0.04 then
+		add(fights >= 0.15 and -25 or -10, L["Seen fighting for %s"]:format(ns.Clock(c.F * CFG.sampleInterval)))
 	end
-	if t.casts >= 5 then add(-10, L["Seen casting %d times"]:format(t.casts)) end
-	if t.longestQuiet >= 300 and c.F == 0 and t.casts == 0 then
-		add(10, L["No activity seen for %s"]:format(ns.Clock(t.longestQuiet)))
+	if didSomething and t.casts >= 5 then add(-5, L["Seen casting %d times"]:format(t.casts)) end
+	if t.longestQuiet >= 300 and not live then
+		add(t.longestQuiet >= 480 and 15 or 10, L["No activity seen for %s"]:format(ns.Clock(t.longestQuiet)))
 	end
-	p.alert = fights >= 0.04 or t.casts >= 5
+	p.alert = didSomething and (fights >= 0.04 or t.casts >= 5)
 end
 
 -- match: players, duration, ticks, live (no readable scoreboard yet)
@@ -84,17 +95,19 @@ function ns.Evaluate(match)
 			score = score + points
 			reasons[#reasons + 1] = { points = points, text = text }
 		end
-		p.alert, p.lowOutput = nil, nil
+		p.alert, p.lowOutput, p.share = nil, nil, nil
 		local tracked = t and t.alive >= CFG.minSamples
 
 		if not match.live then
 			match.topDamage = math.max(match.topDamage, p.damage)
 			match.topHealing = math.max(match.topHealing, p.healing)
-			scoreScoreboard(p, medOutput, medKills, add)
+			local presence = tracked and match.ticks > 0 and math.max(0.25, math.min(1, t.seen / match.ticks)) or 1
+			scoreScoreboard(p, medOutput, medKills, presence, add)
 		end
 		if tracked then scoreTracking(p, t, match.live, add) end
 
-		p.score = math.max(0, math.min(100, score))
+		-- nobody can tell when an enemy joined, so they are never called AFK for sure
+		p.score = math.max(0, math.min(not match.live and not p.ally and 79 or 100, score))
 		p.reasons = reasons
 		local offline = t and t.seen > 0 and t.count.O / t.seen > 0.3
 		local late = t and match.ticks >= CFG.minSamples * 2 and t.seen / match.ticks < CFG.lateJoinRatio
@@ -133,28 +146,21 @@ ns.VERDICTS = {
 	late     = { L["Joined late"],  0.55, 0.57, 0.60 },
 	offline  = { L["Disconnected"], 0.55, 0.57, 0.60 },
 	nodata   = { L["No data"],      0.55, 0.57, 0.60 },
-	trusted  = { L["Trusted"],      0.55, 0.57, 0.60 },
 }
 
-function ns.VerdictOf(p)
-	if p.guid and PeonPatrolDB.trusted[p.guid] then return "trusted" end
-	return p.verdict
-end
-
 function ns.IsSuspect(p)
-	local v = ns.VerdictOf(p)
-	return not p.isPlayer and (v == "afk" or v == "suspect")
+	return not p.isPlayer and (p.verdict == "afk" or p.verdict == "suspect")
 end
 
--- During a match the list also holds players nobody has seen doing anything
+-- The suspects tab also holds close calls, and during a match everybody
+-- nobody has seen doing anything
 function ns.IsListed(p)
-	return ns.IsSuspect(p) or (not p.isPlayer and ns.VerdictOf(p) == "watch")
+	return ns.IsSuspect(p) or (not p.isPlayer and (p.verdict == "watch" or p.verdict == "unsure" and p.score >= 40))
 end
 
 -- One plain sentence for the detail panel
 function ns.Explain(p, live)
-	local v, t = ns.VerdictOf(p), p.track
-	if v == "trusted" then return L["You marked this player as fine."] end
+	local v, t = p.verdict, p.track
 	if v == "late" then return L["Joined too late to be judged."] end
 	if v == "offline" then return L["Lost connection for a good part of the match."] end
 	if v == "nodata" then return L["Not enough data yet."] end
@@ -168,5 +174,5 @@ function ns.Explain(p, live)
 	if t and t.longestIdle >= 120 then return L["Stood around for %s without doing anything."]:format(ns.Clock(t.longestIdle)) end
 	if t and t.afk > 0 then return L["Was flagged <AFK>"] .. "." end
 	if t and p.alert then return L["Contributed little. Look at the reasons before you report."] end
-	return L["Did nothing that shows on the scoreboard."]
+	return p.output == 0 and L["Did nothing that shows on the scoreboard."] or L["Did next to nothing compared to everybody else."]
 end

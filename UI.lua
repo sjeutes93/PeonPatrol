@@ -6,7 +6,7 @@ local WIDTH, HEIGHT, DETAIL = 960, 560, 300
 local HEADER, TOOLBAR, FOOTER, ROW = 36, 34, 26, 32
 local LIST = WIDTH - DETAIL
 local VISIBLE = math.floor((HEIGHT - HEADER - TOOLBAR - FOOTER - 22) / ROW)
-local BINS, STRIP = 60, 180
+local BINS, STRIP = 50, 150
 
 local C = {
 	bg = { 0.075, 0.08, 0.09, 0.97 }, panel = { 0.105, 0.112, 0.125, 1 }, bar = { 0.05, 0.054, 0.06, 1 },
@@ -29,10 +29,11 @@ local COLUMNS = { -- key, title, x, width, alignment
 	{ "name", L["Player"], 10, 134, "LEFT" },
 	{ "score", L["Verdict"], 150, 86, "LEFT" },
 	{ "track", L["Course of the match"], 244, STRIP, "LEFT" },
-	{ "damage", L["Damage"], 432, 62, "RIGHT" },
-	{ "healing", L["Healing"], 498, 62, "RIGHT" },
-	{ "hks", L["HKs"], 564, 32, "RIGHT" },
-	{ "objectives", L["Obj."], 600, 40, "RIGHT" },
+	{ "damage", L["Damage"], 398, 60, "RIGHT" },
+	{ "healing", L["Healing"], 460, 60, "RIGHT" },
+	{ "hks", L["HKs"], 522, 34, "RIGHT" },
+	{ "objectives", L["Obj."], 558, 40, "RIGHT" },
+	{ "reports", L["Rep."], 600, 42, "RIGHT" },
 }
 
 local window, detail, options, rows = nil, nil, nil, {}
@@ -233,9 +234,9 @@ local function createRow(i)
 
 	row.bars = {}
 	for _, key in ipairs({ "damage", "healing" }) do
-		local x = key == "damage" and 432 or 498
+		local x = key == "damage" and 398 or 460
 		local bar = fill(row, key == "damage" and { 0.62, 0.25, 0.2, 0.55 } or { 0.24, 0.5, 0.32, 0.55 }, "ARTWORK")
-		bar:SetPoint("BOTTOMRIGHT", row, "BOTTOMLEFT", x + 62, 5)
+		bar:SetPoint("BOTTOMRIGHT", row, "BOTTOMLEFT", x + 60, 5)
 		bar:SetHeight(2)
 		row.bars[key] = bar
 	end
@@ -266,7 +267,7 @@ local function drawRow(row, p)
 	local times = ns.TimesSeen(p)
 	row.times:SetText(times > 1 and times .. "x" or "")
 
-	local v = ns.VERDICTS[ns.VerdictOf(p)]
+	local v = ns.VERDICTS[p.verdict]
 	row.pill.bg:SetColorTexture(v[2], v[3], v[4], 0.16)
 	row.pill.edge:SetColorTexture(v[2], v[3], v[4], 1)
 	row.pill.label:SetText(v[1])
@@ -297,15 +298,16 @@ local function drawRow(row, p)
 		row.hks:SetText(p.hks)
 		row.objectives:SetText(p.objectives)
 	end
+	row.reports:SetText(p.reports > 0 and p.reports or "-")
 	for c = 4, #COLUMNS do
 		local key = COLUMNS[c][1]
-		row[key]:SetAlpha(not current.live and p[key] == 0 and 0.4 or 1)
+		row[key]:SetAlpha(key == "reports" and (p.reports > 0 and 1 or 0.4) or not current.live and p[key] == 0 and 0.4 or 1)
 	end
 	row:Show()
 end
 
 local function belongs(p)
-	if tab == "suspects" then return p.ally and (current.live and ns.IsListed(p) or ns.IsSuspect(p)) end
+	if tab == "suspects" then return p.ally and ns.IsListed(p) end
 	if tab == "team" then return p.ally end
 	return not p.ally
 end
@@ -314,6 +316,7 @@ local function buildList()
 	wipe(list)
 	if not current then return end
 	for _, p in ipairs(current.players) do
+		p.reports = ns.CountReports(p)
 		if belongs(p) then list[#list + 1] = p end
 	end
 	table.sort(list, function(a, b)
@@ -488,12 +491,12 @@ local function createDetail()
 		body.reasons[i] = { reason, points }
 	end
 
-	body.report = button(body, L["Report"], 134, 28, function() ns.Report(selected) end, true)
+	body.report = button(body, L["Report"], MAP_W, 28, function() ns.Report(selected) end, true)
 	body.report:SetPoint("BOTTOMLEFT", 12, 12)
 	tooltip(body.report, L["Report"], L["Opens Blizzard's report window. You choose the reason and send it."])
-	body.trust = button(body, L["Mark as fine"], 134, 28, function() ns.ToggleTrust(selected) end)
-	body.trust:SetPoint("BOTTOMRIGHT", -12, 12)
-	tooltip(body.trust, L["Mark as fine"], L["Trusted players are never listed as suspects."])
+	body.others = text(body, 11, C.accent, "CENTER")
+	body.others:SetPoint("BOTTOMLEFT", 12, 46)
+	body.others:SetWidth(MAP_W)
 
 	detail.hint = text(detail, 12, C.dim, "CENTER")
 	detail.hint:SetPoint("CENTER")
@@ -518,7 +521,7 @@ local function drawDetail()
 	body:SetShown(p ~= nil)
 	detail.hint:SetShown(p == nil)
 	if not p then return end
-	local v = ns.VERDICTS[ns.VerdictOf(p)]
+	local v = ns.VERDICTS[p.verdict]
 	body.name:SetText(p.name)
 	body.name:SetTextColor(classColor(p.class))
 	body.verdict:SetText(v[1])
@@ -550,8 +553,9 @@ local function drawDetail()
 
 	body.report.label:SetText(p.reported and L["Reported"] or L["Report"])
 	body.report:SetActive(not p.isPlayer and not p.reported and not current.live)
-	body.trust.label:SetText(ns.VerdictOf(p) == "trusted" and L["No longer trust"] or L["Mark as fine"])
-	body.trust:SetActive(not p.isPlayer)
+	local others = p.others or 0
+	body.others:SetText(others == 1 and L["Already reported by 1 other player"]
+		or others > 1 and L["Already reported by %d other players"]:format(others) or "")
 end
 
 ---------------------------------------------------------------------------
@@ -620,10 +624,11 @@ local function createOptions()
 	checkbox(options, L["Only if somebody looks suspicious"], "onlySuspects", -90)
 	checkbox(options, L["Tell me about suspects during the match"], "warn", -120)
 	checkbox(options, L["Show minimap button"], "minimap", -150, function() ns.UpdateMinimapButton() end)
-	stepper(options, L["Suspicious from this many points"], -190,
+	checkbox(options, L["Share my reports with Peon Patrol users on my team"], "share", -180)
+	stepper(options, L["Suspicious from this many points"], -220,
 		function() return PeonPatrolDB.threshold end,
 		function(d) ns.SetThreshold(PeonPatrolDB.threshold + d * 5) end)
-	stepper(options, L["Window size"], -224,
+	stepper(options, L["Window size"], -254,
 		function() return ("%d%%"):format(PeonPatrolDB.scale * 100 + 0.5) end,
 		function(d)
 			PeonPatrolDB.scale = math.max(0.7, math.min(1.4, PeonPatrolDB.scale + d * 0.05))
@@ -647,12 +652,11 @@ local function createOptions()
 		ns.RefreshWindow()
 	end)
 	clear:SetPoint("BOTTOMLEFT", 24, 20)
-	local reset = button(options, L["Forget trusted players"], 190, 26, function()
-		wipe(PeonPatrolDB.trusted)
+	local again = button(options, L["Show the introduction"], 190, 26, function()
 		options:Hide()
-		ns.RefreshWindow()
+		ns.StartTutorial()
 	end)
-	reset:SetPoint("BOTTOMLEFT", 194, 20)
+	again:SetPoint("BOTTOMLEFT", 194, 20)
 	local done = button(options, L["Done"], 110, 26, function() options:Hide() end)
 	done:SetPoint("BOTTOMRIGHT", -24, 20)
 	options:SetScript("OnShow", function(self)
@@ -721,6 +725,9 @@ local function createHeadings()
 		b.label:SetWidth(col[4])
 		b.label:SetWordWrap(false)
 		b.label:SetText(col[2])
+		if col[1] == "reports" then
+			tooltip(b, L["Reports"], L["How many Peon Patrol users on your team have reported this player, you included. Only counts people who share their reports."])
+		end
 		if col[1] ~= "track" then
 			b:SetScript("OnClick", function()
 				if sortKey == col[1] then
@@ -838,7 +845,7 @@ local function drawChrome()
 	for _, p in ipairs(current and current.players or {}) do
 		if p.ally then
 			counts.team = counts.team + 1
-			if current.live and ns.IsListed(p) or ns.IsSuspect(p) then counts.suspects = counts.suspects + 1 end
+			if ns.IsListed(p) then counts.suspects = counts.suspects + 1 end
 		else
 			counts.enemies = counts.enemies + 1
 		end
@@ -906,15 +913,16 @@ function ns.UpdateLive(match)
 	ns.RefreshWindow()
 end
 
-function ns.ShowWindow(match)
+function ns.ShowWindow(match, keepTutorial)
 	if not window then createWindow() end
+	if tutorial and not keepTutorial then tutorial:Hide() end
 	if match == "live" then match = ns.LiveMatch() end
 	current = match or current or PeonPatrolDB.history[1]
 	if match then selected, offset = nil, 0 end
 	if match then
 		local listed = 0
 		for _, p in ipairs(match.players) do
-			if p.ally and (match.live and ns.IsListed(p) or ns.IsSuspect(p)) then listed = listed + 1 end
+			if p.ally and ns.IsListed(p) then listed = listed + 1 end
 		end
 		tab = listed > 0 and "suspects" or "team"
 	end
@@ -927,9 +935,105 @@ function ns.ToggleWindow()
 		window:Hide()
 	elseif ns.ticker then
 		ns.ShowWindow("live")
+	elseif not PeonPatrolDB.tutorialDone then
+		ns.StartTutorial()
 	else
 		ns.ShowWindow(PeonPatrolDB.history[1])
 	end
+end
+
+---------------------------------------------------------------------------
+-- Introduction: a few cards on top of the window, each pointing at one part
+---------------------------------------------------------------------------
+local tutorial
+local STEPS = { -- title, text, highlighted area (x, y, width, height), card position
+	{ L["Welcome to Peon Patrol"], L["TUTORIAL1"], nil, 300, -190 },
+	{ L["The list"], L["TUTORIAL2"], { 4, 92, 236, 300 }, 270, -170 },
+	{ L["The colour strip"], L["TUTORIAL3"], { 240, 92, 158, 300 }, 430, -170 },
+	{ L["Look before you report"], L["TUTORIAL4"], { LIST, HEADER, DETAIL, HEIGHT - HEADER }, 230, -170 },
+	{ L["During the match"], L["TUTORIAL5"], nil, 300, -190 },
+	{ L["Share reports?"], L["TUTORIAL6"], { 598, 70, 50, 322 }, 200, -170 },
+}
+
+local function finishTutorial(share)
+	PeonPatrolDB.share = share
+	PeonPatrolDB.tutorialDone = true
+	tutorial:Hide()
+	window:Hide()
+	ns.Print(L["All set. /bgcheck opens the window at any time."])
+end
+
+local function showStep(n)
+	local step = STEPS[n]
+	tutorial.step = n
+	tutorial.title:SetText(step[1])
+	tutorial.body:SetText(step[2])
+	tutorial.count:SetText(n .. " / " .. #STEPS)
+	tutorial.card:ClearAllPoints()
+	tutorial.card:SetPoint("TOPLEFT", step[4], step[5])
+
+	-- four dark areas around the highlighted one
+	local area = step[3] or { 0, 0, 0, 0 }
+	local x, y, w, h = area[1], area[2], area[3], area[4]
+	local parts = { { 0, 0, WIDTH, y }, { 0, y + h, WIDTH, HEIGHT - y - h }, { 0, y, x, h }, { x + w, y, WIDTH - x - w, h } }
+	for i, part in ipairs(parts) do
+		local tex = tutorial.shade[i]
+		tex:ClearAllPoints()
+		tex:SetPoint("TOPLEFT", part[1], -part[2])
+		tex:SetSize(math.max(0.1, part[3]), math.max(0.1, part[4]))
+		tex:SetShown(part[3] > 0 and part[4] > 0)
+	end
+	local last = n == #STEPS
+	tutorial.next:SetShown(not last)
+	tutorial.back:SetShown(n > 1)
+	tutorial.yes:SetShown(last)
+	tutorial.no:SetShown(last)
+end
+
+local function createTutorial()
+	tutorial = CreateFrame("Frame", nil, window)
+	tutorial:SetAllPoints()
+	tutorial:SetFrameLevel(window:GetFrameLevel() + 80)
+	tutorial:EnableMouse(true)
+	tutorial:EnableMouseWheel(true)
+	tutorial.shade = {}
+	for i = 1, 4 do tutorial.shade[i] = fill(tutorial, { 0, 0, 0, 0.72 }) end
+
+	local card = CreateFrame("Frame", nil, tutorial)
+	tutorial.card = card
+	card:SetSize(370, 270)
+	local bg = fill(card, { 0.13, 0.138, 0.155, 1 })
+	bg:SetAllPoints()
+	border(card, C.accent)
+	tutorial.title = text(card, 17, C.accent)
+	tutorial.title:SetPoint("TOPLEFT", 18, -16)
+	tutorial.count = text(card, 11, C.dim, "RIGHT")
+	tutorial.count:SetPoint("TOPRIGHT", -18, -20)
+	tutorial.body = text(card, 13)
+	tutorial.body:SetPoint("TOPLEFT", 18, -46)
+	tutorial.body:SetWidth(334)
+	tutorial.body:SetSpacing(3)
+	tutorial.back = button(card, L["Back"], 90, 28, function() showStep(tutorial.step - 1) end)
+	tutorial.back:SetPoint("BOTTOMLEFT", 18, 16)
+	tutorial.next = button(card, L["Next"], 110, 28, function() showStep(tutorial.step + 1) end, true)
+	tutorial.next:SetPoint("BOTTOMRIGHT", -18, 16)
+	tutorial.no = button(card, L["Don't share"], 110, 28, function() finishTutorial(false) end)
+	tutorial.no:SetPoint("BOTTOMRIGHT", -134, 16)
+	tutorial.yes = button(card, L["Share"], 110, 28, function() finishTutorial(true) end, true)
+	tutorial.yes:SetPoint("BOTTOMRIGHT", -18, 16)
+end
+
+function ns.StartTutorial()
+	if ns.ticker then
+		ns.Print(L["The introduction has to wait until the battleground is over."])
+		return
+	end
+	ns.ShowWindow(ns.TestMatch(), true)
+	tab, selected = "team", nil
+	ns.RefreshWindow()
+	if not tutorial then createTutorial() end
+	tutorial:Show()
+	showStep(1)
 end
 
 ---------------------------------------------------------------------------

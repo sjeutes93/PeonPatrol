@@ -34,21 +34,28 @@ Addons may show these numbers and dots during a match, but not calculate with th
 
 | What happened | Points |
 |---|---|
-| No damage and no healing | +50 |
-| Under 10% / under 25% of the match median | +40 / +20 |
+| No damage and no healing, or under 3% of the match median | +50 |
+| Under 8% / 15% / 30% of the match median | +45 / +30 / +15 |
 | Marked inactive by the game | up to +40 |
 | Was flagged `<AFK>` | +30 |
+| No honorable kills / hardly any / few | +20 / +15 / +8 |
 | Stood still in plain sight for 1 / 3 / 5 minutes | +10 / +20 / +30 |
-| No honorable kills / hardly any | +15 / +10 |
-| No activity seen for 5 minutes | +10 |
-| Took part in objectives | -40 |
-| Seen fighting | up to -30 |
-| Seen casting | -10 |
+| No activity seen for 5 / 8 minutes | +10 / +15 |
+| Hardly any output and never died | +5 |
+| Took part in objectives | -30 |
+| Seen fighting | up to -25 |
+| Seen casting | -5 |
+
+The suspects tab also lists close calls from 40 points, marked as unclear.
+
+### Shared reports
+
+If you agree, Peon Patrol tells other users on your team when you have reported somebody, and shows you how many of them did the same. Only the number is displayed, but like every addon message it carries your character name. It works after the match, never changes a score, and can be turned off in the settings.
 
 ### What it can't see
 
 - A defender far away from you whose base is never attacked looks like somebody who is AFK. That's what the live map is for.
-- Enemies are judged by the scoreboard alone.
+- Enemies are judged by the scoreboard alone. An enemy who joined late can look like one who is AFK.
 - After a `/reload` in the middle of a match, tracking starts over.
 
 ## Before you hit report
@@ -67,6 +74,7 @@ Peon Patrol never sends a report by itself and never posts names in chat. You pi
 | `/bgcheck scan` | Read the scoreboard again after a match |
 | `/bgcheck auto` | Turn opening after each battleground on or off |
 | `/bgcheck threshold 70` | Change how many points count as suspicious |
+| `/bgcheck tutorial` | Show the introduction again |
 | `/bgcheck reset` | Put the window back in the middle |
 
 The command isn't called `/afkcheck` for a reason: one stray space and you've typed `/afk` and left your own battleground.
