@@ -47,6 +47,7 @@ function ns.ResetTracker()
 		debug = { speed = 0, speedHidden = 0, cast = 0, castHidden = 0, hidden = 0, visible = 0, samples = 0 } }
 	ns.tracker = tracker
 	ns.scanned, ns.remembered = false, false
+	ns.ownReports, ns.told = {}, 0
 	ns.reports, ns.matchID = {}, tostring(time()) .. math.random(1000)
 end
 ns.ResetTracker()

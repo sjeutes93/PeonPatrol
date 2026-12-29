@@ -48,6 +48,10 @@ Addons may show these numbers and dots during a match, but not calculate with th
 
 The suspects tab also lists close calls from 40 points, marked as unclear.
 
+### Telling the team
+
+After you reported somebody, "Tell the team" writes a line like *"Peon Patrol: 1 AFK player on our team spotted and reported."* into your chat box. Press Enter to send it or Escape to leave it. It names nobody on purpose: a verdict can be wrong.
+
 ### Shared reports
 
 If you agree, Peon Patrol tells other users on your team when you have reported somebody, and shows you how many of them did the same. Only the number is displayed, but like every addon message it carries your character name. It works after the match, never changes a score, and can be turned off in the settings.

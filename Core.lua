@@ -92,7 +92,7 @@ function ns.LiveMatch()
 			guid = guid, name = name, class = p.class, ally = true, unit = p.unit,
 			isPlayer = readable(ownGUID) and guid == ownGUID,
 			damage = 0, healing = 0, output = 0, kbs = 0, hks = 0, deaths = p.deaths, objectives = 0,
-			stats = {}, track = ns.Summarize(p), shown = scores[name],
+			stats = {}, track = ns.Summarize(p), shown = scores[name], reported = ns.ownReports[guid],
 		}
 	end
 	local match = {
@@ -161,6 +161,12 @@ local function finish(match)
 	remember(match)
 
 	match.id = ns.matchID
+	for _, p in ipairs(match.players) do
+		if p.guid and ns.ownReports[p.guid] then
+			p.reported = true
+			ns.ShareReport(p)
+		end
+	end
 	ns.ApplyReports(match)
 	local suspects, listed = ns.CountSuspects(match), 0
 	for _, p in ipairs(match.players) do
@@ -231,6 +237,36 @@ function ns.OnMessage(prefix, message, channel, sender)
 	ns.reports[guid] = reports
 	reports[sender] = true -- one voice per player
 	ns.ApplyReports(PeonPatrolDB.history[1])
+	ns.RefreshWindow()
+end
+
+-- The live view is rebuilt all the time, so reports are kept by player.
+-- Sharing has to wait until the match is over.
+function ns.MarkReported(p)
+	p.reported = true
+	if p.guid then ns.ownReports[p.guid] = true end
+	if C_PvP.IsMatchComplete() then ns.ShareReport(p) end
+end
+
+-- Puts a line into the chat box. The player reads it and presses Enter, or
+-- doesn't. It names nobody: a verdict can be wrong, and shaming breaks the rules.
+function ns.CountOwnReports()
+	local n = 0
+	for _ in pairs(ns.ownReports) do n = n + 1 end
+	return n
+end
+
+function ns.CanTell()
+	return ns.InBattleground() and ns.CountOwnReports() > ns.told
+end
+
+function ns.TellTeam()
+	if not ns.CanTell() then return end
+	local n = ns.CountOwnReports()
+	ns.told = n
+	local message = n == 1 and L["Peon Patrol: 1 AFK player on our team spotted and reported."]
+		or L["Peon Patrol: %d AFK players on our team spotted and reported."]:format(n)
+	ChatFrameUtil.OpenChat((SLASH_INSTANCE_CHAT1 or "/i") .. " " .. message)
 	ns.RefreshWindow()
 end
 
@@ -311,8 +347,7 @@ events:SetScript("OnEvent", function(self, event, arg1, arg2, arg3, arg4)
 	elseif event == "REPORT_PLAYER_RESULT" then
 		if ns.pendingReport and arg2 == Enum.ReportType.PvPScoreboard then
 			if arg1 == Enum.SendReportResult.Success then
-				ns.pendingReport.reported = true
-				ns.ShareReport(ns.pendingReport)
+				ns.MarkReported(ns.pendingReport)
 			end
 			ns.pendingReport = nil
 			ns.RefreshWindow()
@@ -355,7 +390,7 @@ SlashCmdList.PEONPATROL = function(msg)
 		local t, d = ns.tracker, ns.tracker.debug
 		local n = 0
 		for _ in pairs(t.players) do n = n + 1 end
-		ns.Print(("v2.2, ticks %d, players %d, samples %d, hidden units %d"):format(t.ticks, n, d.samples, d.hidden))
+		ns.Print(("v2.3, ticks %d, players %d, samples %d, hidden units %d"):format(t.ticks, n, d.samples, d.hidden))
 		ns.Print(("nearby %d, speed %d, speed hidden %d, casts %d, casts hidden %d"):format(d.visible, d.speed, d.speedHidden, d.cast, d.castHidden))
 		for _, p in pairs(t.players) do
 			if p.inactive > 0 or p.afk > 0 then ns.Print(("%s: inactive %d, afk %d"):format(p.name or "?", p.inactive, p.afk)) end

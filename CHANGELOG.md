@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.3.0
+
+- After a report, "Tell the team" puts a short line into the chat box. It names nobody, and nothing is sent until you press Enter
+- Players can be reported from the live view during the match
+
 ## 2.2.0
 
 **Finds the ones it missed**

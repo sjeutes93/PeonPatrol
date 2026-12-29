@@ -62,6 +62,8 @@ ReportFrame = { InitiateReport = function(_, info, name, location) sent = { info
 local wire = {}
 C_ChatInfo = { InChatMessagingLockdown = function() return locked end, RegisterAddonMessagePrefix = function() end,
 	SendAddonMessage = function(_, message) wire[#wire + 1] = message end }
+local typed = {}
+ChatFrameUtil = { OpenChat = function(line) typed[#typed + 1] = line end }
 local said, say = {}, print
 function print(msg) said[#said + 1] = msg end
 
@@ -87,6 +89,14 @@ for t = 3, 900, 3 do
 		live = {}
 		for _, p in ipairs(team) do live[p[1]] = liveVerdict(p[1]) end
 		for name, verdict in pairs(live) do say("3:00", name, verdict) end
+		-- report during the match
+		for _, p in ipairs(ns.LiveMatch().players) do if p.name == "Statue" then ns.Report(p) end end
+		stub.fire("REPORT_PLAYER_RESULT", 0, 14)
+		assert(#wire == 0, "sharing waits for the end")
+		assert(ns.CanTell())
+		ns.TellTeam()
+		ns.TellTeam()
+		assert(#typed == 1 and not typed[1]:find("Statue"), "one line per report, no names")
 	end
 end
 assert(live.Marked == "afk" and live.FarSleeper == "watch" and (live.Statue == "watch" or live.Statue == "suspect"), "suspects show up during the match")
@@ -114,11 +124,14 @@ assert(ns.IsSuspect(by.FarSleeper) and not ns.IsSuspect(by.FarGuard))
 assert(ns.IsSuspect(by.OneHit), "one hit is no excuse")
 assert(not ns.IsListed(by.Lowbie), "low level is not AFK")
 
+assert(by.Statue.reported, "live reports survive the end of the match")
 ns.Report(by.Marked)
 assert(sent[1] == 14 and sent[2] == "Marked" and sent[3] == "G2")
 stub.fire("REPORT_PLAYER_RESULT", 0, 14)
 assert(by.Marked.reported and ns.TimesSeen(by.Marked) == 1)
 assert(#wire == 0, "nothing is shared without consent")
+ns.TellTeam()
+assert(#typed == 2)
 
 -- shared reports
 PeonPatrolDB.share = true

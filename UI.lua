@@ -494,6 +494,9 @@ local function createDetail()
 	body.report = button(body, L["Report"], MAP_W, 28, function() ns.Report(selected) end, true)
 	body.report:SetPoint("BOTTOMLEFT", 12, 12)
 	tooltip(body.report, L["Report"], L["Opens Blizzard's report window. You choose the reason and send it."])
+	body.tell = button(body, L["Tell the team"], 134, 28, function() ns.TellTeam() end)
+	body.tell:SetPoint("BOTTOMRIGHT", -12, 12)
+	tooltip(body.tell, L["Tell the team"], L["Puts a short line without names into the chat box. Press Enter to send it, Escape to leave it."])
 	body.others = text(body, 11, C.accent, "CENTER")
 	body.others:SetPoint("BOTTOMLEFT", 12, 46)
 	body.others:SetWidth(MAP_W)
@@ -552,7 +555,10 @@ local function drawDetail()
 	end
 
 	body.report.label:SetText(p.reported and L["Reported"] or L["Report"])
-	body.report:SetActive(not p.isPlayer and not p.reported and not current.live)
+	body.report:SetActive(not p.isPlayer and not p.reported)
+	local canTell = p.reported == true and ns.CanTell()
+	body.tell:SetShown(canTell)
+	body.report:SetWidth(canTell and 134 or MAP_W)
 	local others = p.others or 0
 	body.others:SetText(others == 1 and L["Already reported by 1 other player"]
 		or others > 1 and L["Already reported by %d other players"]:format(others) or "")
