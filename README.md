@@ -93,4 +93,4 @@ Open an [issue](https://github.com/sjeutes93/PeonPatrol/issues). The battlegroun
 
 The tracking values sit at the top of `Track.lua`, the points in `Score.lua`, if you want to tune them yourself.
 
-[MIT](LICENSE)
+[MIT](LICENSE). The title font is based on Alfa Slab One, under the [SIL Open Font License](Media/Title-LICENSE.txt).

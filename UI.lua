@@ -2,38 +2,42 @@
 local _, ns = ...
 local L = ns.L
 
-local WIDTH, HEIGHT, DETAIL = 960, 560, 300
-local HEADER, TOOLBAR, FOOTER, ROW = 36, 34, 26, 32
+local WIDTH, HEIGHT, DETAIL = 980, 640, 308
+local HEADER, TOOLBAR, FOOTER, ROW = 46, 44, 36, 40
+local HEADINGS = 26
 local LIST = WIDTH - DETAIL
-local VISIBLE = math.floor((HEIGHT - HEADER - TOOLBAR - FOOTER - 22) / ROW)
+local VISIBLE = math.floor((HEIGHT - HEADER - TOOLBAR - FOOTER - HEADINGS) / ROW)
 local BINS, STRIP = 50, 150
+local MEDIA = "Interface\\AddOns\\PeonPatrol\\Media\\"
 
 local C = {
-	bg = { 0.075, 0.08, 0.09, 0.97 }, panel = { 0.105, 0.112, 0.125, 1 }, bar = { 0.05, 0.054, 0.06, 1 },
-	line = { 0.19, 0.2, 0.22, 1 }, hover = { 1, 1, 1, 0.05 }, select = { 0.867, 0.604, 0.169, 0.14 },
-	text = { 0.9, 0.9, 0.88 }, dim = { 0.56, 0.58, 0.61 }, accent = { 0.867, 0.604, 0.169 },
+	bg = { 0.094, 0.082, 0.073, 0.98 }, panel = { 0.128, 0.112, 0.099, 1 }, bar = { 0.063, 0.054, 0.048, 1 },
+	raised = { 0.19, 0.167, 0.148, 1 }, line = { 0.2, 0.178, 0.158, 1 }, hover = { 1, 0.95, 0.85, 0.05 },
+	select = { 0.867, 0.604, 0.169, 0.13 }, text = { 0.94, 0.89, 0.8 }, dim = { 0.61, 0.56, 0.5 },
+	accent = { 0.867, 0.604, 0.169 }, red = { 0.78, 0.25, 0.18, 1 },
 }
+-- Ordinary play stays calm, so trouble is what catches the eye
 local STATES = {
-	{ "F", L["Fighting"],       0.90, 0.68, 0.24 },
-	{ "M", L["Moving"],         0.36, 0.67, 0.43 },
-	{ "I", L["Standing still"], 0.62, 0.36, 0.30 },
-	{ "A", L["Inactive"],       0.88, 0.22, 0.20 },
-	{ "U", L["Out of sight"],   0.21, 0.23, 0.27 },
-	{ "D", L["Dead"],           0.40, 0.41, 0.45 },
-	{ "O", L["Offline"],        0.12, 0.13, 0.15 },
+	{ "F", L["Fighting"],       0.33, 0.60, 0.57 },
+	{ "M", L["Moving"],         0.23, 0.39, 0.38 },
+	{ "I", L["Standing still"], 0.93, 0.66, 0.22 },
+	{ "A", L["Inactive"],       0.90, 0.27, 0.20 },
+	{ "U", L["Out of sight"],   0.185, 0.165, 0.15 },
+	{ "D", L["Dead"],           0.38, 0.35, 0.32 },
+	{ "O", L["Offline"],        0.11, 0.1, 0.09 },
 }
 local STATE = {}
 for _, s in ipairs(STATES) do STATE[s[1]] = s end
 
 local COLUMNS = { -- key, title, x, width, alignment
-	{ "name", L["Player"], 10, 134, "LEFT" },
-	{ "score", L["Verdict"], 150, 86, "LEFT" },
-	{ "track", L["Course of the match"], 244, STRIP, "LEFT" },
-	{ "damage", L["Damage"], 398, 60, "RIGHT" },
-	{ "healing", L["Healing"], 460, 60, "RIGHT" },
-	{ "hks", L["HKs"], 522, 34, "RIGHT" },
-	{ "objectives", L["Obj."], 558, 40, "RIGHT" },
-	{ "reports", L["Rep."], 600, 42, "RIGHT" },
+	{ "name", L["Player"], 16, 128, "LEFT" },
+	{ "score", L["Verdict"], 150, 96, "LEFT" },
+	{ "track", L["Course of the match"], 258, STRIP, "LEFT" },
+	{ "damage", L["Damage"], 414, 58, "RIGHT" },
+	{ "healing", L["Healing"], 476, 58, "RIGHT" },
+	{ "hks", L["HKs"], 538, 32, "RIGHT" },
+	{ "objectives", L["Obj."], 574, 36, "RIGHT" },
+	{ "reports", L["Rep."], 614, 40, "RIGHT" },
 }
 
 local window, detail, options, rows = nil, nil, nil, {}
@@ -47,6 +51,23 @@ local sortKey, sortDown = "score", true
 local function fill(parent, color, layer)
 	local tex = parent:CreateTexture(nil, layer or "BACKGROUND")
 	tex:SetColorTexture(color[1], color[2], color[3], color[4] or 1)
+	return tex
+end
+
+-- Rounded shapes are white images that get their colour here
+local function round(parent, color, layer, sublevel)
+	local tex = parent:CreateTexture(nil, layer or "BACKGROUND", nil, sublevel)
+	tex:SetTexture(MEDIA .. "Round")
+	tex:SetTextureSliceMargins(8, 8, 8, 8)
+	tex:SetVertexColor(color[1], color[2], color[3], color[4] or 1)
+	return tex
+end
+
+local function dot(parent, size, color, layer)
+	local tex = parent:CreateTexture(nil, layer or "ARTWORK")
+	tex:SetTexture(MEDIA .. "Dot")
+	tex:SetSize(size, size)
+	if color then tex:SetVertexColor(color[1], color[2], color[3], 1) end
 	return tex
 end
 
@@ -72,6 +93,13 @@ local function text(parent, size, color, align)
 	return fs
 end
 
+-- The poster font has Latin letters and digits only: name and numbers, no translations
+local function display(parent, size, color, align)
+	local fs = text(parent, size, color, align)
+	fs:SetFont(MEDIA .. "Title.ttf", size, "")
+	return fs
+end
+
 local function tooltip(owner, title, body)
 	owner:HookScript("OnEnter", function(self)
 		GameTooltip:SetOwner(self, "ANCHOR_TOP")
@@ -85,13 +113,12 @@ end
 local function button(parent, label, width, height, onClick, primary)
 	local b = CreateFrame("Button", nil, parent)
 	b:SetSize(width, height)
-	b.bg = fill(b, primary and { 0.62, 0.2, 0.15, 1 } or { 0.16, 0.17, 0.19, 1 })
+	b.bg = round(b, primary and C.red or C.raised)
 	b.bg:SetAllPoints()
-	border(b, primary and { 0.78, 0.3, 0.22, 1 } or C.line)
-	b.label = text(b, 12, C.text, "CENTER")
+	b.label = text(b, 13, primary and { 1, 0.95, 0.88 } or C.text, "CENTER")
 	b.label:SetPoint("CENTER")
 	b.label:SetText(label)
-	local glow = fill(b, { 1, 1, 1, 0.08 }, "HIGHLIGHT")
+	local glow = round(b, { 1, 1, 1, 0.1 }, "HIGHLIGHT")
 	glow:SetAllPoints()
 	b:SetScript("OnClick", onClick)
 	function b:SetActive(active)
@@ -195,55 +222,57 @@ end
 ---------------------------------------------------------------------------
 local function createRow(i)
 	local row = CreateFrame("Button", nil, window.list)
-	row:SetSize(LIST - 14, ROW)
-	row:SetPoint("TOPLEFT", 0, -(i - 1) * ROW)
-	local line = fill(row, { 0.15, 0.16, 0.18, 1 })
-	line:SetPoint("BOTTOMLEFT") line:SetPoint("BOTTOMRIGHT") line:SetHeight(1)
-	row.select = fill(row, C.select)
-	row.select:SetAllPoints()
-	row.edge = fill(row, C.accent, "ARTWORK")
-	row.edge:SetPoint("TOPLEFT") row.edge:SetPoint("BOTTOMLEFT") row.edge:SetWidth(2)
-	local hover = fill(row, C.hover, "HIGHLIGHT")
-	hover:SetAllPoints()
+	row:SetSize(LIST - 16, ROW)
+	row:SetPoint("TOPLEFT", 8, -(i - 1) * ROW)
+	row.line = fill(row, C.line)
+	row.line:SetPoint("BOTTOMLEFT", 8, 0) row.line:SetPoint("BOTTOMRIGHT", -8, 0) row.line:SetHeight(1)
+	row.select = round(row, C.select)
+	row.select:SetPoint("TOPLEFT", 0, -1) row.select:SetPoint("BOTTOMRIGHT", 0, 1)
+	local hover = round(row, C.hover, "HIGHLIGHT")
+	hover:SetPoint("TOPLEFT", 0, -1) hover:SetPoint("BOTTOMRIGHT", 0, 1)
+	-- everything below is placed from the edge of the list, not of the row
+	local X = -8
 
 	row.icon = row:CreateTexture(nil, "ARTWORK")
-	row.icon:SetSize(18, 18)
-	row.icon:SetPoint("LEFT", 10, 0)
-	row.name = text(row, 12)
-	row.name:SetPoint("LEFT", 34, 0)
-	row.name:SetWidth(92)
+	row.icon:SetSize(22, 22)
+	row.icon:SetPoint("LEFT", 16 + X, 0)
+	local mask = row:CreateMaskTexture()
+	mask:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+	mask:SetAllPoints(row.icon)
+	row.icon:AddMaskTexture(mask)
+	row.name = text(row, 13)
+	row.name:SetPoint("LEFT", 46 + X, 0)
+	row.name:SetWidth(84)
 	row.name:SetWordWrap(false)
 	row.times = text(row, 10, C.accent, "RIGHT")
-	row.times:SetPoint("LEFT", 126, 0)
+	row.times:SetPoint("LEFT", 126 + X, 0)
 	row.times:SetWidth(18)
 
 	row.pill = CreateFrame("Frame", nil, row)
-	row.pill:SetSize(84, 18)
-	row.pill:SetPoint("LEFT", 150, 0)
-	row.pill.bg = row.pill:CreateTexture(nil, "BACKGROUND")
+	row.pill:SetSize(96, 22)
+	row.pill:SetPoint("LEFT", 150 + X, 0)
+	row.pill.bg = round(row.pill, C.raised)
 	row.pill.bg:SetAllPoints()
-	row.pill.edge = row.pill:CreateTexture(nil, "ARTWORK")
-	row.pill.edge:SetPoint("TOPLEFT") row.pill.edge:SetPoint("BOTTOMLEFT") row.pill.edge:SetWidth(3)
-	row.pill.label = text(row.pill, 11)
-	row.pill.label:SetPoint("LEFT", 9, 0)
-	row.pill.label:SetWidth(74)
+	row.pill.label = text(row.pill, 12, nil, "CENTER")
+	row.pill.label:SetPoint("CENTER")
+	row.pill.label:SetWidth(90)
 	row.pill.label:SetWordWrap(false)
 
-	row.strip = createStrip(row, STRIP, 14)
-	row.strip:SetPoint("LEFT", 244, 0)
+	row.strip = createStrip(row, STRIP, 12)
+	row.strip:SetPoint("LEFT", 258 + X, 0)
 
 	row.bars = {}
 	for _, key in ipairs({ "damage", "healing" }) do
-		local x = key == "damage" and 398 or 460
-		local bar = fill(row, key == "damage" and { 0.62, 0.25, 0.2, 0.55 } or { 0.24, 0.5, 0.32, 0.55 }, "ARTWORK")
-		bar:SetPoint("BOTTOMRIGHT", row, "BOTTOMLEFT", x + 60, 5)
+		local right = key == "damage" and 472 or 534
+		local bar = fill(row, key == "damage" and { 0.80, 0.44, 0.30, 0.8 } or { 0.45, 0.68, 0.42, 0.8 }, "ARTWORK")
+		bar:SetPoint("BOTTOMRIGHT", row, "BOTTOMLEFT", right + X, 7)
 		bar:SetHeight(2)
 		row.bars[key] = bar
 	end
 	for c = 4, #COLUMNS do
 		local col = COLUMNS[c]
-		local fs = text(row, 12, C.text, col[5])
-		fs:SetPoint("LEFT", col[3], 0)
+		local fs = text(row, 13, C.text, col[5])
+		fs:SetPoint("LEFT", col[3] + X, 0)
 		fs:SetWidth(col[4])
 		row[col[1]] = fs
 	end
@@ -255,11 +284,21 @@ local function createRow(i)
 	return row
 end
 
+-- Strong verdicts are filled, all others only tinted
+local function paintPill(bg, label, verdict)
+	local v = ns.VERDICTS[verdict]
+	local strong = verdict == "afk" or verdict == "suspect"
+	bg:SetVertexColor(v[2], v[3], v[4], strong and 1 or 0.16)
+	label:SetText(v[1])
+	if strong then label:SetTextColor(0.1, 0.07, 0.05) else label:SetTextColor(v[2], v[3], v[4]) end
+	label:SetShadowColor(0, 0, 0, strong and 0 or 0.8)
+end
+
 local function drawRow(row, p)
 	row.player = p
 	local isSelected = p == selected
 	row.select:SetShown(isSelected)
-	row.edge:SetShown(isSelected)
+	row.line:SetShown(not isSelected)
 	row.icon:SetShown(p.class ~= nil)
 	if p.class then row.icon:SetAtlas(GetClassAtlas(p.class)) end
 	row.name:SetText(p.name)
@@ -267,16 +306,12 @@ local function drawRow(row, p)
 	local times = ns.TimesSeen(p)
 	row.times:SetText(times > 1 and times .. "x" or "")
 
-	local v = ns.VERDICTS[p.verdict]
-	row.pill.bg:SetColorTexture(v[2], v[3], v[4], 0.16)
-	row.pill.edge:SetColorTexture(v[2], v[3], v[4], 1)
-	row.pill.label:SetText(v[1])
-	row.pill.label:SetTextColor(v[2], v[3], v[4])
+	paintPill(row.pill.bg, row.pill.label, p.verdict)
 	drawStrip(row.strip, current, p.track)
 
 	for key, bar in pairs(row.bars) do
 		local top = key == "damage" and current.topDamage or current.topHealing
-		bar:SetWidth(math.max(0.1, p[key] / top * 58))
+		bar:SetWidth(math.max(0.1, p[key] / top * 56))
 		bar:SetShown(p[key] > 0)
 	end
 	if current.live then
@@ -301,7 +336,7 @@ local function drawRow(row, p)
 	row.reports:SetText(p.reports > 0 and p.reports or "-")
 	for c = 4, #COLUMNS do
 		local key = COLUMNS[c][1]
-		row[key]:SetAlpha(key == "reports" and (p.reports > 0 and 1 or 0.4) or not current.live and p[key] == 0 and 0.4 or 1)
+		row[key]:SetAlpha(key == "reports" and (p.reports > 0 and 1 or 0.4) or not current.live and p[key] == 0 and 0.35 or 1)
 	end
 	row:Show()
 end
@@ -334,7 +369,8 @@ end
 -- Team map, live only. The game places the dots itself and does not tell
 -- addons where they are, but looking is allowed.
 ---------------------------------------------------------------------------
-local MAP_W, MAP_H = DETAIL - 24, 184
+local PAD = 16
+local MAP_W, MAP_H = DETAIL - PAD * 2, 184
 local DOT = "WhiteCircle-RaidBlips"
 
 local function createMap(parent)
@@ -397,42 +433,59 @@ local function drawMap(map, p)
 	map.hint:SetText(L["Orange: %s"]:format(p.name))
 end
 
--- After the match the same space holds the facts
-local FACTS = 9
-
+-- After the match the same space holds the numbers
 local function createFacts(parent)
 	local facts = CreateFrame("Frame", nil, parent)
 	facts:SetSize(MAP_W, MAP_H)
-	local bg = fill(facts, C.bar)
-	bg:SetAllPoints()
-	facts.lines = {}
-	for i = 1, FACTS do
-		local y = 8 - i * 19.5
-		local label, value = text(facts, 12, C.dim), text(facts, 12, C.text, "RIGHT")
-		label:SetPoint("TOPLEFT", 10, y)
-		label:SetWidth(176)
-		label:SetWordWrap(false)
-		value:SetPoint("TOPRIGHT", -10, y)
-		facts.lines[i] = { label, value }
+	facts.tiles = {}
+	local gap = 6
+	local w, h = (MAP_W - gap * 2) / 3, (MAP_H - gap * 2) / 3
+	for i = 1, 9 do
+		local tile = CreateFrame("Frame", nil, facts)
+		tile:SetSize(w, h)
+		tile:SetPoint("TOPLEFT", (i - 1) % 3 * (w + gap), -math.floor((i - 1) / 3) * (h + gap))
+		local bg = round(tile, C.bar)
+		bg:SetAllPoints()
+		tile.value = text(tile, 17, C.text, "CENTER")
+		tile.value:SetPoint("TOP", 0, -9)
+		tile.value:SetWidth(w - 6)
+		tile.value:SetWordWrap(false)
+		tile.label = text(tile, 10, C.dim, "CENTER")
+		tile.label:SetPoint("BOTTOM", 0, 8)
+		tile.label:SetWidth(w - 6)
+		tile.label:SetWordWrap(false)
+		tile:SetScript("OnLeave", function() GameTooltip:Hide() end)
+		tile:SetScript("OnEnter", function(self)
+			GameTooltip:SetOwner(self, "ANCHOR_TOP")
+			GameTooltip:AddLine(self.label.full or "", 1, 1, 1)
+			GameTooltip:Show()
+		end)
+		facts.tiles[i] = tile
 	end
 	return facts
 end
 
 local function drawFacts(facts, p)
 	local list, t = {}, p.track
-	local function add(label, value) list[#list + 1] = { label, tostring(value) } end
+	local function add(label, value, full) list[#list + 1] = { label, tostring(value), full or label } end
 	add(L["Damage"], short(p.damage))
 	add(L["Healing"], short(p.healing))
-	add(L["Killing blows / deaths"], p.kbs .. " / " .. p.deaths)
+	add(L["HKs"], p.hks, L["Honorable kills"])
+	add(L["Kills / deaths"], p.kbs .. " / " .. p.deaths, L["Killing blows / deaths"])
 	if t then
-		add(L["Seen in combat"], ns.Clock(t.count.F * ns.CONFIG.sampleInterval))
-		add(L["Longest stand in sight"], ns.Clock(t.longestIdle))
-		if t.place then add(L["Seen near you at"], t.place) end
+		add(L["In combat"], ns.Clock(t.count.F * ns.CONFIG.sampleInterval), L["Seen in combat"])
+		add(L["Stood still"], ns.Clock(t.longestIdle), L["Longest stand in sight"])
 	end
 	for _, stat in ipairs(p.stats) do add(stat.name, stat.value) end
-	for i, line in ipairs(facts.lines) do
-		line[1]:SetText(list[i] and list[i][1] or "")
-		line[2]:SetText(list[i] and list[i][2] or "")
+	for i, tile in ipairs(facts.tiles) do
+		local entry = list[i]
+		tile:SetShown(entry ~= nil)
+		if entry then
+			tile.label:SetText(entry[1])
+			tile.label.full = entry[3]
+			tile.value:SetText(entry[2])
+			tile.value:SetAlpha((entry[2] == "0" or entry[2] == "0:00" or entry[2] == "0 / 0") and 0.45 or 1)
+		end
 	end
 end
 
@@ -452,53 +505,75 @@ local function createDetail()
 	detail.body = CreateFrame("Frame", nil, detail)
 	detail.body:SetAllPoints()
 	local body = detail.body
-	body.name = text(body, 17)
-	body.name:SetPoint("TOPLEFT", 12, -12)
-	body.name:SetWidth(178)
+	body.name = text(body, 20)
+	body.name:SetPoint("TOPLEFT", PAD, -14)
+	body.name:SetWidth(MAP_W - 76)
 	body.name:SetWordWrap(false)
-	body.verdict = text(body, 13, C.text, "RIGHT")
-	body.verdict:SetPoint("TOPRIGHT", -12, -14)
-	body.summary = text(body, 12, C.text)
-	body.summary:SetPoint("TOPLEFT", 12, -38)
+	local pill = CreateFrame("Frame", nil, body)
+	pill:SetSize(104, 22)
+	pill:SetPoint("TOPLEFT", PAD, -43)
+	pill.bg = round(pill, C.raised)
+	pill.bg:SetAllPoints()
+	pill.label = text(pill, 12, nil, "CENTER")
+	pill.label:SetPoint("CENTER")
+	body.pill = pill
+	body.score = display(body, 38, C.text, "RIGHT")
+	body.score:SetPoint("TOPRIGHT", -PAD, -14)
+	body.scoreLabel = text(body, 10, C.dim, "RIGHT")
+	body.scoreLabel:SetPoint("TOPRIGHT", -PAD, -56)
+	body.scoreLabel:SetText(L["Suspicion"])
+
+	-- meter with a mark where suspicion begins
+	local meter = CreateFrame("Frame", nil, body)
+	meter:SetSize(MAP_W, 6)
+	meter:SetPoint("TOPLEFT", PAD, -74)
+	local meterBg = fill(meter, C.bar)
+	meterBg:SetAllPoints()
+	meter.fill = meter:CreateTexture(nil, "ARTWORK")
+	meter.fill:SetPoint("TOPLEFT") meter.fill:SetPoint("BOTTOMLEFT")
+	meter.mark = fill(meter, C.text, "OVERLAY")
+	meter.mark:SetSize(2, 12)
+	body.meter = meter
+
+	body.summary = text(body, 13, C.text)
+	body.summary:SetPoint("TOPLEFT", PAD, -90)
 	body.summary:SetWidth(MAP_W)
-	body.summary:SetHeight(30)
+	body.summary:SetHeight(34)
 	body.summary:SetJustifyV("TOP")
 
 	body.map = createMap(body)
-	body.map:SetPoint("TOPLEFT", 12, -74)
+	body.map:SetPoint("TOPLEFT", PAD, -130)
 	body.facts = createFacts(body)
-	body.facts:SetPoint("TOPLEFT", 12, -74)
+	body.facts:SetPoint("TOPLEFT", PAD, -130)
 	body.strip = createStrip(body, MAP_W, 12)
-	body.strip:SetPoint("TOPLEFT", 12, -264)
+	body.strip:SetPoint("TOPLEFT", PAD, -326)
 	body.shares = text(body, 11, C.dim)
-	body.shares:SetPoint("TOPLEFT", 12, -281)
+	body.shares:SetPoint("TOPLEFT", PAD, -343)
 	body.shares:SetWidth(MAP_W)
 	body.shares:SetHeight(28)
 	body.shares:SetJustifyV("TOP")
-
-	body.score = text(body, 12, C.accent)
-	body.score:SetPoint("TOPLEFT", 12, -314)
-	body.data = text(body, 11, C.dim, "RIGHT")
-	body.data:SetPoint("TOPRIGHT", -12, -315)
 	body.reasons = {}
 	for i = 1, 8 do
-		local y = -316 - i * 17
-		local reason, points = text(body, 11), text(body, 11, C.text, "RIGHT")
-		reason:SetPoint("TOPLEFT", 12, y)
-		reason:SetWidth(MAP_W - 34)
+		local y = -356 - i * 19
+		local bar = fill(body, C.red, "BORDER")
+		bar:SetPoint("TOPLEFT", PAD, y)
+		bar:SetHeight(17)
+		local reason, points = text(body, 12), text(body, 12, C.text, "RIGHT")
+		reason:SetPoint("TOPLEFT", PAD + 6, y - 2)
+		reason:SetWidth(MAP_W - 44)
 		reason:SetWordWrap(false)
-		points:SetPoint("TOPRIGHT", -12, y)
-		body.reasons[i] = { reason, points }
+		points:SetPoint("TOPRIGHT", -PAD - 4, y - 2)
+		body.reasons[i] = { reason, points, bar }
 	end
 
-	body.report = button(body, L["Report"], MAP_W, 28, function() ns.Report(selected) end, true)
-	body.report:SetPoint("BOTTOMLEFT", 12, 12)
+	body.report = button(body, L["Report"], MAP_W, 32, function() ns.Report(selected) end, true)
+	body.report:SetPoint("BOTTOMLEFT", PAD, 14)
 	tooltip(body.report, L["Report"], L["Opens Blizzard's report window. You choose the reason and send it."])
-	body.tell = button(body, L["Tell the team"], 134, 28, function() ns.TellTeam() end)
-	body.tell:SetPoint("BOTTOMRIGHT", -12, 12)
+	body.tell = button(body, L["Tell the team"], 134, 32, function() ns.TellTeam() end)
+	body.tell:SetPoint("BOTTOMRIGHT", -PAD, 14)
 	tooltip(body.tell, L["Tell the team"], L["Puts a short line without names into the chat box. Press Enter to send it, Escape to leave it."])
 	body.others = text(body, 11, C.accent, "CENTER")
-	body.others:SetPoint("BOTTOMLEFT", 12, 46)
+	body.others:SetPoint("BOTTOMLEFT", PAD, 50)
 	body.others:SetWidth(MAP_W)
 
 	detail.hint = text(detail, 12, C.dim, "CENTER")
@@ -513,7 +588,7 @@ local function shares(t)
 		local share = t.count[s[1]] / math.max(1, t.seen)
 		if share >= 0.01 then
 			parts[#parts + 1] = ("|cff%02x%02x%02x%s|r %d%%"):format(
-				math.min(255, s[3] * 255 + 40), math.min(255, s[4] * 255 + 40), math.min(255, s[5] * 255 + 40), s[2], share * 100 + 0.5)
+				math.max(120, math.min(255, s[3] * 255 + 30)), math.max(110, math.min(255, s[4] * 255 + 30)), math.max(100, math.min(255, s[5] * 255 + 30)), s[2], share * 100 + 0.5)
 		end
 	end
 	return table.concat(parts, "   ")
@@ -527,17 +602,19 @@ local function drawDetail()
 	local v = ns.VERDICTS[p.verdict]
 	body.name:SetText(p.name)
 	body.name:SetTextColor(classColor(p.class))
-	body.verdict:SetText(v[1])
-	body.verdict:SetTextColor(v[2], v[3], v[4])
+	paintPill(body.pill.bg, body.pill.label, p.verdict)
+	body.score:SetText(p.score)
+	body.score:SetTextColor(v[2], v[3], v[4])
+	body.meter.fill:SetColorTexture(v[2], v[3], v[4], 1)
+	body.meter.fill:SetWidth(math.max(0.1, p.score / 100 * MAP_W))
+	body.meter.mark:ClearAllPoints()
+	body.meter.mark:SetPoint("CENTER", body.meter, "LEFT", PeonPatrolDB.threshold / 100 * MAP_W, 0)
 	body.summary:SetText(ns.Explain(p, current.live))
 	body.map:SetShown(current.live == true)
 	body.facts:SetShown(not current.live)
 	if current.live then drawMap(body.map, p) else drawFacts(body.facts, p) end
 	drawStrip(body.strip, current, p.track)
 	body.shares:SetText(p.track and shares(p.track) or "")
-	body.score:SetText(L["Suspicion: %d / 100"]:format(p.score))
-	body.data:SetText(current.live and L["The scoreboard counts later"] or not p.track and L["Scoreboard only"] or "")
-
 	-- strongest evidence first, whichever way it points
 	local reasons = {}
 	for i, r in ipairs(p.reasons) do reasons[i] = r end
@@ -550,8 +627,16 @@ local function drawDetail()
 		line[1]:SetText(r and r.text or "")
 		line[2]:SetText(r and r.points ~= 0 and ("%+d"):format(r.points) or "")
 		if r then
-			if r.points > 0 then line[2]:SetTextColor(0.93, 0.45, 0.38) else line[2]:SetTextColor(0.45, 0.78, 0.52) end
+			if r.points > 0 then
+				line[2]:SetTextColor(0.96, 0.52, 0.42)
+				line[3]:SetColorTexture(0.78, 0.25, 0.18, 0.28)
+			else
+				line[2]:SetTextColor(0.55, 0.80, 0.62)
+				line[3]:SetColorTexture(0.33, 0.60, 0.50, 0.25)
+			end
+			line[3]:SetWidth(math.max(2, math.min(1, math.abs(r.points) / 50) * MAP_W))
 		end
+		line[3]:SetShown(r ~= nil)
 	end
 
 	body.report.label:SetText(p.reported and L["Reported"] or L["Report"])
@@ -572,15 +657,14 @@ local function checkbox(parent, label, key, y, onChange)
 	b:SetSize(380, 24)
 	b:SetPoint("TOPLEFT", 24, y)
 	local box = CreateFrame("Frame", nil, b)
-	box:SetSize(16, 16)
+	box:SetSize(20, 20)
 	box:SetPoint("LEFT")
-	local bg = fill(box, C.bar)
+	local bg = round(box, C.raised)
 	bg:SetAllPoints()
-	border(box)
-	local mark = fill(box, C.accent, "ARTWORK")
-	mark:SetPoint("TOPLEFT", 4, -4) mark:SetPoint("BOTTOMRIGHT", -4, 4)
+	local mark = dot(box, 12, C.accent)
+	mark:SetPoint("CENTER")
 	local fs = text(b, 13)
-	fs:SetPoint("LEFT", 26, 0)
+	fs:SetPoint("LEFT", 30, 0)
 	fs:SetText(label)
 	function b:Update() mark:SetShown(PeonPatrolDB[key]) end
 	b:SetScript("OnClick", function(self)
@@ -642,10 +726,10 @@ local function createOptions()
 		end)
 
 	local help = text(options, 13)
-	help:SetPoint("TOPLEFT", 490, -20)
+	help:SetPoint("TOPLEFT", 500, -22)
 	help:SetText(L["AFK or defending?"])
 	local body = text(options, 12, C.dim)
-	body:SetPoint("TOPLEFT", 490, -48)
+	body:SetPoint("TOPLEFT", 500, -52)
 	body:SetWidth(430)
 	body:SetSpacing(4)
 	body:SetText(L["HELP"])
@@ -691,7 +775,7 @@ local function openMatchMenu(owner)
 		end
 		for _, match in ipairs(PeonPatrolDB.history) do
 			local n = ns.CountSuspects(match)
-			root:CreateButton(matchLabel(match) .. (n > 0 and ("  |cffee8730(%d)|r"):format(n) or ""), function() pickMatch(match) end)
+			root:CreateButton(matchLabel(match) .. (n > 0 and ("  |cfff29438(%d)|r"):format(n) or ""), function() pickMatch(match) end)
 		end
 		if #PeonPatrolDB.history == 0 then
 			root:CreateButton(L["Show example"], function() pickMatch(ns.TestMatch()) end)
@@ -701,31 +785,54 @@ end
 
 local function createTabs()
 	window.tabs = {}
-	local x = 10
+	local x = 16
 	for _, t in ipairs({ { "suspects", L["Suspects"] }, { "team", L["My team"] }, { "enemies", L["Enemies"] } }) do
 		local b = CreateFrame("Button", nil, window)
-		b:SetSize(108, TOOLBAR)
-		b:SetPoint("TOPLEFT", x, -HEADER)
+		b:SetSize(112, 28)
+		b:SetPoint("TOPLEFT", x, -(HEADER + 9))
+		b.bg = round(b, C.raised)
+		b.bg:SetAllPoints()
 		b.label = text(b, 13, C.dim, "CENTER")
 		b.label:SetPoint("CENTER")
-		b.line = fill(b, C.accent, "ARTWORK")
-		b.line:SetPoint("BOTTOMLEFT", 10, 0) b.line:SetPoint("BOTTOMRIGHT", -10, 0) b.line:SetHeight(2)
 		b.title = t[2]
 		b:SetScript("OnClick", function()
 			tab, offset, selected = t[1], 0, nil
 			ns.RefreshWindow()
 		end)
 		window.tabs[t[1]] = b
-		x = x + 110
+		x = x + 116
 	end
+	window.dots = {}
+end
+
+-- One dot per teammate, worst first: the whole team at a glance
+local function drawDots()
+	local team = {}
+	for _, p in ipairs(current and current.players or {}) do
+		if p.ally then team[#team + 1] = p end
+	end
+	table.sort(team, function(a, b) return a.score == b.score and a.name < b.name or a.score > b.score end)
+	local size = #team > 20 and 5 or 11
+	local step = size + (#team > 20 and 2 or 5)
+	for i, p in ipairs(team) do
+		local d = window.dots[i] or dot(window, size)
+		window.dots[i] = d
+		local v = ns.VERDICTS[p.verdict]
+		d:SetSize(size, size)
+		d:SetVertexColor(v[2], v[3], v[4], 1)
+		d:ClearAllPoints()
+		d:SetPoint("CENTER", window, "TOPLEFT", LIST - 22 - (#team - i) * step, -(HEADER + 23))
+		d:Show()
+	end
+	for i = #team + 1, #window.dots do window.dots[i]:Hide() end
 end
 
 local function createHeadings()
 	window.headings = {}
 	for _, col in ipairs(COLUMNS) do
 		local b = CreateFrame("Button", nil, window)
-		b:SetSize(col[4], 20)
-		b:SetPoint("TOPLEFT", col[3], -(HEADER + TOOLBAR + 1))
+		b:SetSize(col[4], HEADINGS)
+		b:SetPoint("TOPLEFT", col[3], -(HEADER + TOOLBAR))
 		b.label = text(b, 11, C.dim, col[5])
 		b.label:SetPoint("LEFT")
 		b.label:SetWidth(col[4])
@@ -750,14 +857,13 @@ local function createHeadings()
 end
 
 local function createLegend()
-	local x = 12
+	local x = 18
 	for _, s in ipairs(STATES) do
 		if s[1] ~= "O" then
-			local dot = fill(window, { s[3], s[4], s[5], 1 }, "ARTWORK")
-			dot:SetSize(9, 9)
-			dot:SetPoint("BOTTOMLEFT", x, 9)
+			local mark = dot(window, 9, { s[3], s[4], s[5] })
+			mark:SetPoint("BOTTOMLEFT", x, 14)
 			local fs = text(window, 11, C.dim)
-			fs:SetPoint("BOTTOMLEFT", x + 14, 7)
+			fs:SetPoint("BOTTOMLEFT", x + 15, 12)
 			fs:SetText(s[2])
 			x = x + 108
 		end
@@ -805,30 +911,29 @@ local function createWindow()
 	headerBg:SetAllPoints()
 	local icon = header:CreateTexture(nil, "ARTWORK")
 	icon:SetTexture("Interface\\AddOns\\PeonPatrol\\Media\\Icon")
-	icon:SetSize(24, 24)
-	icon:SetPoint("LEFT", 8, 0)
-	local title = text(header, 15)
-	title:SetPoint("LEFT", 40, 0)
+	icon:SetSize(30, 30)
+	icon:SetPoint("LEFT", 10, 0)
+	local title = display(header, 18)
+	title:SetPoint("LEFT", 50, 0)
 	title:SetText("Peon Patrol")
 	window.info = text(header, 12, C.dim)
-	window.info:SetPoint("LEFT", 142, 0)
+	window.info:SetPoint("LEFT", 184, 0)
 
-	local close = iconButton(header, "x", function() window:Hide() end)
-	close:SetPoint("RIGHT", -6, 1)
-	local settings = button(header, L["Settings"], 104, 22, function() options:SetShown(not options:IsShown()) end)
-	settings:SetPoint("RIGHT", -38, 0)
-	window.picker = button(header, L["Matches"], 104, 22, openMatchMenu)
-	window.picker:SetPoint("RIGHT", -148, 0)
+	local close = iconButton(header, "\195\151", function() window:Hide() end)
+	close:SetPoint("RIGHT", -10, 0)
+	local stripe = fill(header, C.accent, "ARTWORK")
+	stripe:SetPoint("BOTTOMLEFT") stripe:SetPoint("BOTTOMRIGHT") stripe:SetHeight(2)
+	local settings = button(header, L["Settings"], 104, 26, function() options:SetShown(not options:IsShown()) end)
+	settings:SetPoint("RIGHT", -44, 0)
+	window.picker = button(header, L["Matches"], 104, 26, openMatchMenu)
+	window.picker:SetPoint("RIGHT", -154, 0)
 
 	createTabs()
-	local line = fill(window, C.line, "BORDER")
-	line:SetPoint("TOPLEFT", 0, -(HEADER + TOOLBAR))
-	line:SetSize(LIST, 1)
 	createHeadings()
 	createLegend()
 
 	window.list = CreateFrame("Frame", nil, window)
-	window.list:SetPoint("TOPLEFT", 0, -(HEADER + TOOLBAR + 22))
+	window.list:SetPoint("TOPLEFT", 0, -(HEADER + TOOLBAR + HEADINGS))
 	window.list:SetSize(LIST, VISIBLE * ROW)
 	window.list:EnableMouseWheel(true)
 	window.list:SetScript("OnMouseWheel", function(_, delta)
@@ -838,7 +943,7 @@ local function createWindow()
 	window.empty = text(window.list, 13, C.dim, "CENTER")
 	window.empty:SetPoint("CENTER")
 	window.empty:SetWidth(420)
-	window.thumb = fill(window.list, { 0.36, 0.38, 0.41, 1 }, "ARTWORK")
+	window.thumb = fill(window.list, { 0.42, 0.37, 0.32, 1 }, "ARTWORK")
 	window.thumb:SetWidth(4)
 
 	createDetail()
@@ -860,13 +965,14 @@ local function drawChrome()
 		local active = key == tab
 		b.label:SetText(counts[key] > 0 and ("%s (%d)"):format(b.title, counts[key]) or b.title)
 		b.label:SetTextColor(unpack(active and C.text or C.dim))
-		b.line:SetShown(active)
+		b.bg:SetShown(active)
 	end
+	drawDots()
 	for key, b in pairs(window.headings) do
 		b.label:SetTextColor(unpack(key == sortKey and C.accent or C.dim))
 	end
 	if current then
-		local result = current.live and "" or (current.won and "|cff6fc080" .. L["Won"] .. "|r   " or "")
+		local result = current.live and "" or (current.won and "|cff73b39e" .. L["Won"] .. "|r   " or "")
 		window.info:SetText(("%s%s, %s min"):format(result, matchLabel(current), ns.Clock(current.duration)))
 	else
 		window.info:SetText("")
@@ -952,13 +1058,14 @@ end
 -- Introduction: a few cards on top of the window, each pointing at one part
 ---------------------------------------------------------------------------
 local tutorial
+local LISTTOP = HEADER + TOOLBAR
 local STEPS = { -- title, text, highlighted area (x, y, width, height), card position
 	{ L["Welcome to Peon Patrol"], L["TUTORIAL1"], nil, 300, -190 },
-	{ L["The list"], L["TUTORIAL2"], { 4, 92, 236, 300 }, 270, -170 },
-	{ L["The colour strip"], L["TUTORIAL3"], { 240, 92, 158, 300 }, 430, -170 },
-	{ L["Look before you report"], L["TUTORIAL4"], { LIST, HEADER, DETAIL, HEIGHT - HEADER }, 230, -170 },
+	{ L["The list"], L["TUTORIAL2"], { 6, LISTTOP, 246, 392 }, 280, -190 },
+	{ L["The colour strip"], L["TUTORIAL3"], { 250, LISTTOP, 166, 392 }, 440, -190 },
+	{ L["Look before you report"], L["TUTORIAL4"], { LIST, HEADER, DETAIL, HEIGHT - HEADER }, 240, -190 },
 	{ L["During the match"], L["TUTORIAL5"], nil, 300, -190 },
-	{ L["Share reports?"], L["TUTORIAL6"], { 598, 70, 50, 322 }, 200, -170 },
+	{ L["Share reports?"], L["TUTORIAL6"], { 612, LISTTOP, 50, 392 }, 210, -190 },
 }
 
 local function finishTutorial(share)
@@ -1008,9 +1115,10 @@ local function createTutorial()
 	local card = CreateFrame("Frame", nil, tutorial)
 	tutorial.card = card
 	card:SetSize(370, 270)
-	local bg = fill(card, { 0.13, 0.138, 0.155, 1 })
-	bg:SetAllPoints()
-	border(card, C.accent)
+	local edge = round(card, C.accent, "BACKGROUND", 0)
+	edge:SetAllPoints()
+	local bg = round(card, C.panel, "BACKGROUND", 1)
+	bg:SetPoint("TOPLEFT", 2, -2) bg:SetPoint("BOTTOMRIGHT", -2, 2)
 	tutorial.title = text(card, 17, C.accent)
 	tutorial.title:SetPoint("TOPLEFT", 18, -16)
 	tutorial.count = text(card, 11, C.dim, "RIGHT")

@@ -32,7 +32,10 @@ function Region:Hide() self.shown = false end
 function Region:SetShown(v) assert(type(v) == "boolean", "SetShown needs a boolean") if v then self:Show() else self:Hide() end end
 function Region:IsShown() return self.shown end
 function Region:SetText(t) assert(t ~= nil) self.text = tostring(t) end
-function Region:SetFont(_, size) self.size = size end
+function Region:SetFont(font, size) self.font, self.size = font, size end
+function Region:SetVertexColor(r, g, b, a) assert(r and g and b) self.color = { r, g, b, a or 1 } end
+function Region:SetTextureSliceMargins() end
+function Region:SetShadowColor(_, _, _, a) self.shadow = a end
 function Region:SetTextColor(r, g, b) assert(r and g and b) self.color = { r, g, b, 1 } end
 function Region:SetColorTexture(r, g, b, a) assert(r and g and b) self.color = { r, g, b, a or 1 } end
 function Region:SetAtlas(a) assert(a) self.atlas = a end
@@ -48,10 +51,10 @@ function Region:SetScript(e, f) self.scripts[e] = f end
 function Region:HookScript(e, f) local old = self.scripts[e] self.scripts[e] = function(...) if old then old(...) end f(...) end end
 function Region:RegisterEvent(e) self.events[e] = true end
 function Region:UnregisterEvent(e) self.events[e] = nil end
-function Region:CreateTexture(_, layer) local r = new("texture", self) r.layer = LAYER[layer or "ARTWORK"] return r end
+function Region:CreateTexture(_, layer, _, sub) local r = new("texture", self) r.layer, r.sub = LAYER[layer or "ARTWORK"], sub return r end
 function Region:CreateFontString(_, layer) local r = new("text", self) r.layer = LAYER[layer or "ARTWORK"] return r end
 function Region:CreateMaskTexture() return new("mask", self) end
-for _, name in ipairs({ "SetShadowOffset", "SetShadowColor", "SetVertexColor", "SetEnabled", "EnableMouse", "EnableMouseWheel", "SetFrameStrata",
+for _, name in ipairs({ "SetShadowOffset", "SetEnabled", "EnableMouse", "EnableMouseWheel", "SetFrameStrata",
 	"SetToplevel", "SetClampedToScreen", "SetMovable", "RegisterForDrag", "StartMoving", "StopMovingOrSizing", "SetScale", "SetClipsChildren",
 	"ClearUnits", "FinalizeUnits", "SetUiMapID", "AddUnit", "SetHighlightTexture", "AddMaskTexture", "SetOwner", "AddLine", "AddDoubleLine" }) do
 	Region[name] = function() end
@@ -59,7 +62,7 @@ end
 
 function CreateFrame(kind, _, parent) local f = new("frame", parent) f.frameType = kind M.frames[#M.frames + 1] = f return f end
 UIParent, Minimap, GameTooltip = CreateFrame("Frame"), CreateFrame("Frame"), CreateFrame("Frame")
-UIParent.w, UIParent.h = 960, 560
+UIParent.w, UIParent.h = 980, 640
 UISpecialFrames, SlashCmdList, STANDARD_TEXT_FONT = {}, {}, "font"
 tinsert, date, time = table.insert, os.date, os.time
 function wipe(t) for k in pairs(t) do t[k] = nil end return t end

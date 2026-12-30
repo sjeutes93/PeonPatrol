@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.4.0
+
+- New look: warmer colors, rounded shapes, larger rows and more space
+- Calmer color strip. Normal play is teal now, yellow means standing around and red means inactive, so trouble stands out
+- Suspicion shown as a big number with a meter, and reasons as bars by weight
+- Match numbers as tiles, and one dot per teammate for a quick overview
+
 ## 2.3.0
 
 - After a report, "Tell the team" puts a short line into the chat box. It names nobody, and nothing is sent until you press Enter

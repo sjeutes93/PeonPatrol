@@ -137,15 +137,15 @@ function ns.Evaluate(match)
 end
 
 ns.VERDICTS = {
-	afk      = { L["AFK"],          0.86, 0.27, 0.23 },
-	suspect  = { L["Suspicious"],   0.93, 0.53, 0.18 },
-	watch    = { L["Take a look"],  0.86, 0.74, 0.30 },
-	unsure   = { L["Unclear"],      0.86, 0.74, 0.30 },
-	defender = { L["Defender"],     0.33, 0.60, 0.88 },
-	active   = { L["Active"],       0.38, 0.72, 0.45 },
-	late     = { L["Joined late"],  0.55, 0.57, 0.60 },
-	offline  = { L["Disconnected"], 0.55, 0.57, 0.60 },
-	nodata   = { L["No data"],      0.55, 0.57, 0.60 },
+	afk      = { L["AFK"],          0.90, 0.32, 0.24 },
+	suspect  = { L["Suspicious"],   0.95, 0.58, 0.22 },
+	watch    = { L["Take a look"],  0.93, 0.78, 0.40 },
+	unsure   = { L["Unclear"],      0.93, 0.78, 0.40 },
+	defender = { L["Defender"],     0.47, 0.68, 0.90 },
+	active   = { L["Active"],       0.45, 0.70, 0.62 },
+	late     = { L["Joined late"],  0.60, 0.56, 0.51 },
+	offline  = { L["Disconnected"], 0.60, 0.56, 0.51 },
+	nodata   = { L["No data"],      0.60, 0.56, 0.51 },
 }
 
 function ns.IsSuspect(p)

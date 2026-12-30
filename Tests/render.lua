@@ -65,21 +65,26 @@ local function draw(r, level, alpha)
 	level = r.kind == "frame" and (r.level or level + 1) or level
 	if r.kind ~= "frame" and r.layer ~= 9 and r.kind ~= "mask" then
 		local x, y, w, h = rect(r)
-		local z = level * 10 + (r.layer or 0)
+		local z = level * 20 + (r.layer or 0) * 2 + (r.sub or 0)
 		if r.kind == "text" and r.text and r.text ~= "" then
 			local ax, ay = part(r.points[1][1])
 			local t = r.text:gsub("<", "&lt;"):gsub("|cff(%x%x%x%x%x%x)", "<span style='color:#%1'>"):gsub("|r", "</span>"):gsub("\n", "<br>")
 			local place = r.w and ("width:%.1fpx;text-align:%s;"):format(w, (r.justify or "center"):lower()) or "white-space:nowrap;"
+			if tostring(r.font):match("Title") then place = place .. "font-family:Alfa;font-weight:400;" end
+			if r.shadow == 0 then place = place .. "text-shadow:none;" end
 			if r.nowrap then place = place .. "white-space:nowrap;overflow:hidden;" end
 			out[#out + 1] = ("<div style='left:%.1fpx;top:%.1fpx;%sz-index:%d;opacity:%.2f;font-size:%dpx;color:%s;line-height:%.2f;transform:translate(%d%%,%d%%)'>%s</div>"):format(
 				r.w and x or x, r.h and y or y, place, z, alpha, r.size, color(r.color), 1.2 + (r.spacing or 0) / r.size, r.w and 0 or -ax * 100, r.h and 0 or -ay * 100, t)
 		elseif r.kind == "texture" then
 			local style = r.color and "background:" .. color(r.color) or ""
 			local inner = ""
-			if r.texture and tostring(r.texture):match("PeonPatrol") then style = "background:url(ICON) center/cover"
+			local shape = tostring(r.texture):match("Media\\(%a+)$")
+			if shape == "Round" then style = style .. ";border-radius:6px"
+			elseif shape == "Dot" then style = style .. ";border-radius:50%"
+			elseif shape == "Icon" then style = "background:url(ICON) center/cover"
 			elseif r.atlas then
 				local c = RAID_CLASS_COLORS[r.atlas:match("%-(.*)"):upper()]
-				style = "border-radius:3px;background:" .. color({ c.r, c.g, c.b })
+				style = "border-radius:50%;background:" .. color({ c.r, c.g, c.b })
 			end
 			out[#out + 1] = ("<div style='left:%.2fpx;top:%.2fpx;width:%.2fpx;height:%.2fpx;z-index:%d;opacity:%.2f;%s'>%s</div>"):format(x, y, w, h, z, alpha, style, inner)
 		end

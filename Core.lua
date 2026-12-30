@@ -390,7 +390,7 @@ SlashCmdList.PEONPATROL = function(msg)
 		local t, d = ns.tracker, ns.tracker.debug
 		local n = 0
 		for _ in pairs(t.players) do n = n + 1 end
-		ns.Print(("v2.3, ticks %d, players %d, samples %d, hidden units %d"):format(t.ticks, n, d.samples, d.hidden))
+		ns.Print(("v2.4, ticks %d, players %d, samples %d, hidden units %d"):format(t.ticks, n, d.samples, d.hidden))
 		ns.Print(("nearby %d, speed %d, speed hidden %d, casts %d, casts hidden %d"):format(d.visible, d.speed, d.speedHidden, d.cast, d.castHidden))
 		for _, p in pairs(t.players) do
 			if p.inactive > 0 or p.afk > 0 then ns.Print(("%s: inactive %d, afk %d"):format(p.name or "?", p.inactive, p.afk)) end
